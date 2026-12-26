@@ -230,9 +230,15 @@ function agent(label) {
   return [ip, os ? `${br} · ${os}` : br];
 }
 LOAD.devices = async () => {
-  const d = await api('/admin/devices');
+  const [d, u] = await Promise.all([api('/admin/devices'), api('/admin/users')]);
+  if (document.activeElement !== $('#quickUser')) { const old = $('#quickUser').value || String(me.userId); $('#quickUser').innerHTML = u.users.filter(x => x.enabled).map(x => `<option value="${x.id}">${esc(x.displayName)}</option>`).join(''); $('#quickUser').value = old; }
   $('#logins').innerHTML = d.logins.map(x => { const [ip, app] = agent(x.label); return `<tr><th scope="row">${esc(app)}</th><td>${esc(ip)}</td><td>${esc(x.displayName)}</td><td>${esc(when(x.createdUtc))}</td><td>${x.current ? '<span class="accent">To urządzenie</span>' : `<button class="pill" data-act="out" data-id="${x.id}">Wyloguj</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Nikt nie jest zalogowany.</td></tr>';
   $('#players').innerHTML = d.players.map(x => `<tr><th scope="row">${esc(x.deviceName)}</th><td>${esc([x.clientName || x.platform, x.appVersion].filter(Boolean).join(' '))}</td><td>${esc(x.user)}</td><td>${esc(when(x.lastSeenUtc))}</td><td>${num(x.sessions)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Żadna aplikacja nie zgłosiła jeszcze odtwarzania.</td></tr>';
+};
+$('#quickForm').onsubmit = async e => {
+  e.preventDefault(); const code = $('#quickCode').value, user = $('#quickUser'), q = await run(e.submitter, () => post('/admin/quick-connect/lookup', { code })); if (!q) return;
+  if (!await ask(`Zalogować ${q.app} (${q.device}), adres ${q.address}, na konto ${user.selectedOptions[0].text}? Zgódź się tylko, jeśli to Twoje urządzenie.`, 'Zaloguj')) return;
+  if (await run(e.submitter, () => post('/admin/quick-connect/approve', { code, userId: +user.value }), 'Gotowe. Urządzenie zaloguje się w ciągu kilku sekund.')) e.target.reset();
 };
 actions('#logins', { out: async (d, b) => { await run(b, () => del('/admin/devices/' + d.id), 'Urządzenie wylogowane.'); load(true); } });
 
@@ -336,9 +342,11 @@ async function openDetails(id) {
   const dlg = $('#details'); dlg.innerHTML = '<div class="dialog-body">Wczytywanie…</div>'; if (!dlg.open) dlg.showModal();
   try {
     const m = await api('/media/' + id);
-    dlg.innerHTML = `<div class="det" style="${m.backdrop ? `background-image:linear-gradient(90deg,var(--card) 25%,color-mix(in srgb,var(--card) 72%,transparent)),url('${esc(encodeURI(m.backdrop))}')` : ''}">${m.poster ? `<img src="${esc(m.poster)}" alt="">` : ''}<div><span class="tag">${m.mediaType === 'movie' ? 'FILM' : 'SERIAL'}</span><h2 class="big">${esc(m.title)}</h2><div class="chips">${[m.year, m.rating ? '★ ' + m.rating.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : '', m.duration].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>${m.genres ? `<p class="accent">${esc(m.genres)}</p>` : ''}<p>${esc(m.overview || 'Brak opisu.')}</p>${m.cast ? `<p class="muted">Obsada: ${esc(m.cast)}</p>` : ''}<p class="muted small">Audio: ${esc(m.audioLanguages || 'brak danych')} · Napisy w pliku: ${esc(m.subtitleLanguages || 'brak')} · ${bytes(m.sizeBytes)}</p><code class="muted">${esc(m.path)}</code><div class="row"><button class="pill main" data-act="identify">Zmień tytuł w TMDB</button><button class="pill" data-act="refresh">Pobierz metadane</button><button class="pill" data-close>Zamknij</button></div><p class="det-msg" role="status"></p></div></div>`;
+    dlg.innerHTML = `<div class="det" style="${m.backdrop ? `background-image:linear-gradient(90deg,var(--card) 25%,color-mix(in srgb,var(--card) 72%,transparent)),url('${esc(encodeURI(m.backdrop))}')` : ''}">${m.poster ? `<img src="${esc(m.poster)}" alt="">` : ''}<div><span class="tag">${m.mediaType === 'movie' ? 'FILM' : 'SERIAL'}</span><h2 class="big">${esc(m.title)}</h2><div class="chips">${[m.year, m.imdbRating ? `IMDb ${m.imdbRating.toLocaleString('pl-PL', { minimumFractionDigits: 1 })} (${num(m.imdbVotes)} głosów)` : '', m.rating ? 'TMDB ' + m.rating.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : '', m.duration].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>${m.genres ? `<p class="accent">${esc(m.genres)}</p>` : ''}<p>${esc(m.overview || 'Brak opisu.')}</p>${m.cast ? `<p class="muted">Obsada: ${esc(m.cast)}</p>` : ''}<p class="muted small">Audio: ${esc(m.audioLanguages || 'brak danych')} · Napisy w pliku: ${esc(m.subtitleLanguages || 'brak')} · ${bytes(m.sizeBytes)}</p><code class="muted">${esc(m.path)}</code><div class="row"><button class="pill main" data-act="identify">Zmień tytuł w TMDB</button><button class="pill" data-act="refresh">Pobierz metadane</button><button class="pill" data-act="edit">Edytuj dane</button><button class="pill danger" data-act="remove">Usuń</button><button class="pill" data-close>Zamknij</button></div><p class="det-msg" role="status"></p></div></div>`;
     $('[data-act=identify]', dlg).onclick = () => { dlg.close(); openIdentify(m); };
-    $('[data-act=refresh]', dlg).onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await post(`/media/${id}/refresh-metadata`); await openDetails(id); $('.det-msg', dlg).textContent = 'Metadane pobrane.'; load(true); } catch (x) { $('.det-msg', dlg).textContent = x.message; b.disabled = false; } };
+    $('[data-act=edit]', dlg).onclick = () => { dlg.close(); openEdit(id); };
+    $('[data-act=remove]', dlg).onclick = () => { dlg.close(); openRemove(id); };
+    $('[data-act=refresh]', dlg).onclick = async e => { const b = e.currentTarget; if (m.edited && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Zastąp moje zmiany'; $('.det-msg', dlg).textContent = 'Te dane wpisano ręcznie. Naciśnij jeszcze raz, aby zastąpić je danymi z TMDB.'; return; } b.disabled = true; try { await post(`/media/${id}/refresh-metadata${m.edited ? '?replace=true' : ''}`); await openDetails(id); $('.det-msg', dlg).textContent = 'Metadane pobrane.'; load(true); } catch (x) { $('.det-msg', dlg).textContent = x.message; b.disabled = false; } };
   } catch (e) { dlg.innerHTML = `<div class="dialog-body stack"><p>${esc(e.message)}</p><button class="pill" data-close>Zamknij</button></div>`; }
 }
 const idType = choices('#idType', [['movie', 'Film'], ['tv', 'Serial']], 'movie'); let idMedia = null;
@@ -349,23 +357,65 @@ $('#idForm').onsubmit = async e => {
     const qs = new URLSearchParams({ title: $('#idQ').value.trim(), series: String(idType.value === 'tv') }); if ($('#idYear').value) qs.set('year', $('#idYear').value);
     const d = await api('/metadata/tmdb/search?' + qs); if (d.error) throw Error(d.error);
     $('#idMsg').textContent = d.results.length ? 'Wybierz właściwy tytuł.' : 'Nic nie znaleziono. Usuń rok albo wpisz tytuł oryginalny.';
-    $('#idResults').innerHTML = d.results.map(r => `<div class="card item">${r.poster ? `<img class="thumb" src="${esc(r.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(r.title || r.originalTitle)}${r.year ? ` (${r.year})` : ''}</h3><p class="muted small">${esc((r.overview || 'Brak opisu').slice(0, 220))}</p></div><button class="pill" data-act="pick" data-id="${r.id}">Wybierz</button></div>`).join('');
+    $('#idResults').innerHTML = d.results.map(r => `<div class="card item">${r.poster ? `<img class="thumb" src="${esc(r.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(r.title || r.originalTitle)}${r.year ? ` (${r.year})` : ''}</h3><p class="muted small">${esc((r.overview || 'Brak opisu').slice(0, 220))}</p></div><button class="pill" data-act="pick" data-id="${r.id}" data-series="${r.series ?? ''}">Wybierz</button></div>`).join('');
   } catch (x) { $('#idMsg').textContent = x.message; } finally { b.disabled = false; }
 };
-actions('#idResults', { pick: async (d, b) => { b.disabled = true; try { await post(`/media/${idMedia.id}/identify`, { tmdbId: +d.id, series: idType.value === 'tv' }); $('#identify').close(); notice('Zapisano metadane.'); load(true); } catch (x) { $('#idMsg').textContent = x.message; b.disabled = false; } } });
+actions('#idResults', { pick: async (d, b) => { b.disabled = true; try { await post(`/media/${idMedia.id}/identify`, { tmdbId: +d.id, series: d.series ? d.series === 'true' : idType.value === 'tv' }); $('#identify').close(); notice('Zapisano metadane.'); load(true); } catch (x) { $('#idMsg').textContent = x.message; b.disabled = false; } } });
+
+/* ---------- edit and delete ---------- */
+let editId = 0, removeId = 0;
+async function openEdit(id) {
+  const m = await run(null, () => api('/media/' + id)); if (!m) return; editId = id;
+  $('#edTitle').textContent = m.mediaType === 'movie' ? 'Edytuj dane filmu' : 'Edytuj dane całego serialu'; $('#edMsg').textContent = '';
+  for (const [k, v] of [['Imdb', m.imdbId], ['Name', m.title], ['Year', m.year], ['Text', m.overview], ['Genres', m.genres], ['Cast', m.cast]]) $('#ed' + k).value = v ?? '';
+  if (!$('#edit').open) $('#edit').showModal();
+}
+async function saveEdit(b, fn, ok) { b.disabled = true; $('#edMsg').textContent = 'Zapisywanie…'; try { await fn(); await ok(); load(true); } catch (x) { $('#edMsg').textContent = x.message; } finally { b.disabled = false; } }
+$('#imdbForm').onsubmit = e => { e.preventDefault(); saveEdit(e.submitter, () => post(`/admin/media/${editId}/imdb`, { imdbId: $('#edImdb').value }), async () => { await openEdit(editId); $('#edMsg').textContent = 'Pobrano i zapisano: ' + $('#edName').value + '.'; }); };
+$('#editForm').onsubmit = e => {
+  e.preventDefault();
+  saveEdit(e.submitter, () => api('/admin/media/' + editId, { method: 'PUT', body: { title: $('#edName').value, year: +$('#edYear').value || null, overview: $('#edText').value, genres: $('#edGenres').value, cast: $('#edCast').value, imdbId: $('#edImdb').value } }), () => { $('#edit').close(); notice('Zapisano. Skanowanie nie zmieni tych danych.'); });
+};
+const fileFacts = f => [bytes(f.sizeBytes), f.width && `${f.width}×${f.height}`, f.codec?.toUpperCase(), f.range && f.range !== 'SDR' ? f.range : '', f.languages && 'dźwięk: ' + f.languages, f.minutes && f.minutes + ' min'].filter(Boolean).join(' · ');
+async function openRemove(id) {
+  const d = await run(null, () => api(`/admin/media/${id}/removal`)); if (!d) return; removeId = id;
+  $('#rmTitle').textContent = 'Usunąć ' + d.title + '?'; $('#rmMsg').textContent = '';
+  const list = (t, a) => a.length ? `<div><b>${t}</b>${a.map(x => `<code class="muted path">${esc(x)}</code>`).join('')}</div>` : '';
+  $('#rmBody').innerHTML = `<p class="muted">${esc(fileFacts(d.file))}</p>${list('Z dysku znikną na zawsze', [d.file.path, ...d.extra])}${d.copies.length ? list('Zostaną', d.copies.map(c => `${c.path} (${fileFacts(c)})`)) : '<p class="warn">To jedyna kopia w bibliotece.</p>'}`
+    + (d.exists && d.canDelete ? '' : `<p class="warn">${d.exists ? 'Serwer nie ma prawa usuwać plików w tym folderze. W Dockerze usuń „:ro” przy tym folderze w docker-compose.yml.' : 'Nie widać tego pliku na dysku.'}</p>`)
+    + '<p class="muted small">Usunięty tylko z biblioteki plik zostaje na dysku. Przywrócisz go w „Do poprawy → Ukryte”.</p>';
+  $('#rmDisk').disabled = !(d.exists && d.canDelete); $('#rmBase').disabled = false; if (!$('#remove').open) $('#remove').showModal();
+}
+async function removeNow(disk) {
+  const all = [$('#rmDisk'), $('#rmBase')], was = all.map(b => b.disabled); all.forEach(b => { b.disabled = true; });
+  try { const r = await del(`/admin/media/${removeId}?disk=${disk}`); $('#remove').close(); notice(r.left.length ? 'Film usunięty, ale zostały pliki: ' + r.left.join(', ') : disk ? 'Usunięto z biblioteki i z dysku.' : 'Usunięto z biblioteki. Plik został na dysku.', r.left.length > 0); load(true); }
+  catch (x) { $('#rmMsg').textContent = x.message; all.forEach((b, i) => { b.disabled = was[i]; }); }
+}
+$('#rmDisk').onclick = () => removeNow(true); $('#rmBase').onclick = () => removeNow(false);
 
 /* ---------- to fix ---------- */
-let fixPageNo = 1, fixItems = []; const FIX = [['metadata', 'Okładki i opisy'], ['poster', 'Brak okładki'], ['overview', 'Brak opisu'], ['subtitles', 'Brak napisów w pliku']];
+let fixPageNo = 1, fixItems = []; const FIX = [['metadata', 'Okładki i opisy'], ['poster', 'Brak okładki'], ['overview', 'Brak opisu'], ['subtitles', 'Brak napisów w pliku'], ['duplicates', 'Duplikaty'], ['hidden', 'Ukryte']];
 const fixKind = choices('#fixKind', FIX, 'metadata', () => { fixPageNo = 1; load(); });
+async function loadDuplicates() {
+  const d = await api('/admin/media/duplicates?page=' + fixPageNo); fixPageNo = d.page;
+  $('#fixList').innerHTML = (d.total ? `<p class="muted">Te same filmy i odcinki w kilku plikach: ${num(d.total)}. Zostawiając tylko największe pliki, zwolnisz ${bytes(d.spareBytes)}.</p>` : '')
+    + d.items.map(g => `<div class="card item">${g.poster ? `<img class="thumb" loading="lazy" src="${esc(g.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(g.title)}</h3>${g.files.map(f => `<div class="entry"><span class="txt">${esc(fileFacts(f))}<small class="path">${esc(f.path)}</small></span><button class="pill danger" data-act="remove" data-id="${f.id}">Usuń</button></div>`).join('')}</div></div>`).join('') || '<p class="card empty">Nie ma duplikatów.</p>';
+  pager('#fixPager', d.page, d.totalPages, p => { fixPageNo = p; load(); });
+}
+async function loadHidden() {
+  const d = await api('/admin/media/hidden'); $('#fixPager').innerHTML = '';
+  $('#fixList').innerHTML = d.items.map(p => `<div class="card item"><div class="txt"><p class="path">${esc(p)}</p></div><button class="pill" data-act="restore" data-path="${esc(p)}">Przywróć</button></div>`).join('') || '<p class="card empty">Nie ma ukrytych plików. Trafiają tu filmy usunięte tylko z biblioteki.</p>';
+}
 LOAD.fix = async () => {
+  if (fixKind.value === 'duplicates' || fixKind.value === 'hidden') { $('#fixPage').hidden = true; return fixKind.value === 'hidden' ? loadHidden() : loadDuplicates(); }
   const d = await api(`/admin/media/issues?kind=${fixKind.value}&page=${fixPageNo}&pageSize=30`); fixItems = d.items;
   if (!d.items.length && fixPageNo > 1) { fixPageNo = Math.max(1, d.totalPages); return LOAD.fix(); }
-  fixKind.labels(FIX.map(([v, l]) => [v, `${l} (${num(d.counts[v])})`])); const subs = fixKind.value === 'subtitles'; $('#fixPage').hidden = subs || !d.items.length;
-  $('#fixList').innerHTML = d.items.map((m, i) => { const p = [m.noPoster && 'okładki', m.noOverview && 'opisu', subs && (m.episodes ? `napisów w ${num(m.noSubtitles)} z ${num(m.episodes)} plików` : 'napisów w pliku')].filter(Boolean).join(' i '); return `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)}${m.year ? ` (${m.year})` : ''}</h3><p><span class="warn">Brak ${p}</span>${m.episodes ? ` · Serial, ${plural(m.episodes, 'odcinek', 'odcinki', 'odcinków')}` : ''}</p><p class="muted small">${esc(m.path)}</p></div>${subs ? '' : `<button class="pill main" data-act="refresh" data-i="${i}">Pobierz metadane</button><button class="pill" data-act="identify" data-i="${i}">Wskaż tytuł</button>`}</div>`; }).join('') || '<p class="card empty">Wszystko poprawione.</p>';
+  fixKind.labels(FIX.map(([v, l]) => [v, v in d.counts ? `${l} (${num(d.counts[v])})` : l])); const subs = fixKind.value === 'subtitles'; $('#fixPage').hidden = subs || !d.items.length;
+  $('#fixList').innerHTML = d.items.map((m, i) => { const p = [m.noPoster && 'okładki', m.noOverview && 'opisu', subs && (m.episodes ? `napisów w ${num(m.noSubtitles)} z ${num(m.episodes)} plików` : 'napisów w pliku')].filter(Boolean).join(' i '); return `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)}${m.year ? ` (${m.year})` : ''}</h3><p><span class="warn">Brak ${p}</span>${m.episodes ? ` · Serial, ${plural(m.episodes, 'odcinek', 'odcinki', 'odcinków')}` : ''}</p><p class="muted small">${esc(m.path)}</p></div>${subs ? '' : `<button class="pill main" data-act="refresh" data-i="${i}">Pobierz metadane</button><button class="pill" data-act="identify" data-i="${i}">Wskaż tytuł</button><button class="pill" data-act="edit" data-id="${m.id}">Edytuj</button>`}</div>`; }).join('') || '<p class="card empty">Wszystko poprawione.</p>';
   pager('#fixPager', d.page, d.totalPages, p => { fixPageNo = p; load(); });
 };
 const stillMissing = r => !r.metadata?.poster || !r.metadata?.overview;
-actions('#fixList', { identify: d => openIdentify(fixItems[d.i]), refresh: async (d, b) => { const m = fixItems[d.i]; if (await run(b, () => post(`/media/${m.id}/refresh-metadata`), r => stillMissing(r) ? `${m.title}: TMDB nie ma wszystkich danych w wybranym języku.` : `Uzupełniono: ${m.title}.`)) load(true); } });
+actions('#fixList', { edit: d => openEdit(+d.id), remove: d => openRemove(+d.id), restore: async (d, b) => { await run(b, () => post('/admin/media/hidden/restore', { path: d.path }), 'Plik wróci do biblioteki przy najbliższym sprawdzeniu.'); load(true); }, identify: d => openIdentify(fixItems[d.i]), refresh: async (d, b) => { const m = fixItems[d.i]; if (await run(b, () => post(`/media/${m.id}/refresh-metadata`), r => stillMissing(r) ? `${m.title}: TMDB nie ma wszystkich danych w wybranym języku.` : `Uzupełniono: ${m.title}.`)) load(true); } });
 $('#fixPage').onclick = e => run(e.currentTarget, async () => { let ok = 0; const list = [...fixItems]; for (const [i, m] of list.entries()) { notice(`Pobieranie metadanych: ${i + 1} z ${list.length}…`); try { if (!stillMissing(await post(`/media/${m.id}/refresh-metadata`))) ok++; } catch { if (!me) return { ok, all: list.length }; } } await LOAD.fix(); return { ok, all: list.length }; }, r => `Uzupełniono ${r.ok} z ${r.all}. Pozostałym wskaż tytuł ręcznie.`);
 
 /* ---------- codecs ---------- */
@@ -402,18 +452,20 @@ $('#trickAll').onclick = async e => { const list = trickItems.filter(t => ['not_
 let diagInfo = 'Baza, FFmpeg, ścieżki i wolne miejsce';
 const TASKS = {
   scan: b => scanAll(b),
-  imdb: async b => { if (await ask('Pobrać pełny katalog IMDb? To duże pliki i import może potrwać kilkadziesiąt minut.', 'Pobierz katalog')) { await run(b, () => post('/metadata/imdb/import'), 'Rozpoczęto import IMDb.'); load(true); } },
+  imdb: async b => { if (await ask('Pobrać katalog tytułów IMDb (ponad 200 MB)? Pomaga rozpoznać filmy, których nie znajdzie TMDB. Oceny IMDb działają bez niego.', 'Pobierz katalog')) { await run(b, () => post('/metadata/imdb/import'), 'Rozpoczęto import IMDb.'); load(true); } },
+  ratings: async b => { await run(b, () => post('/metadata/imdb/ratings'), 'Oceny odświeżą się w ciągu minuty.'); },
   backup: b => makeBackup(b),
   diag: async b => { const d = await diagnose(b); if (d) { diagInfo = `Poprawnie: ${d.summary.ok}, ostrzeżenia: ${d.summary.warning}, błędy: ${d.summary.error}`; notice('Diagnostyka zakończona. Szczegóły są w Monitoringu.'); load(true); } },
   clean: async b => { if (await ask('Usunąć z dziennika wpisy starsze niż 90 dni?', 'Wyczyść')) await run(b, () => post('/admin/events/cleanup'), r => `Usunięto wpisów: ${r.removed}.`); }
 };
 LOAD.tasks = async () => {
-  const [s, i, b] = await Promise.all([api('/scans/active'), api('/metadata/imdb/status'), api('/admin/backups')]);
+  const [s, i, b, t] = await Promise.all([api('/scans/active'), api('/metadata/imdb/status'), api('/admin/backups'), api('/metadata/imdb/ratings')]);
   const imdbBusy = i.startedAt && !i.finishedAt && !['not_started', 'completed', 'failed', 'error'].includes(i.status);
   const row = (id, n, w, busy, state, label = 'Uruchom') => `<div class="card item"><div class="txt"><h3>${n}</h3><p class="muted small">${esc(w)}</p></div><strong class="${busy ? 'accent' : 'muted'}">${esc(state)}</strong><button class="pill" data-act="${id}" ${busy ? 'disabled' : ''}>${label}</button></div>`;
   setHtml($('#taskList'), row('scan', 'Skanowanie bibliotek', 'Sprawdza wszystkie pliki od nowa. Nowe serwer znajduje sam.', s.scans.length > 0, s.scans.length ? `W trakcie, ${num(s.scans.reduce((a, j) => a + j.found, 0))} plików` : 'Bezczynne')
     + row('backup', 'Kopia zapasowa bazy', 'Automatycznie co 24 godziny', false, b.items.length ? 'Ostatnia: ' + when(b.items[0].createdUtc) : 'Brak kopii')
-    + row('imdb', 'Import katalogu IMDb', i.error ? 'Błąd: ' + i.error : 'Dodatkowe tytuły i oceny', imdbBusy, imdbBusy ? `W trakcie, ${num(i.processedRows)} wierszy` : i.finishedAt ? 'Ostatnio: ' + when(i.finishedAt) : 'Bezczynne')
+    + row('ratings', 'Oceny IMDb', t.error || 'Pobierane same co tydzień', false, t.updatedUtc ? `${num(t.rated)} z ${num(t.linked)} tytułów · ${when(t.updatedUtc)}` : 'Jeszcze nie pobrane', 'Odśwież')
+    + row('imdb', 'Katalog tytułów IMDb', i.error ? 'Błąd: ' + i.error : 'Rozpoznaje filmy, których nie zna TMDB', imdbBusy, imdbBusy ? `W trakcie, ${num(i.processedRows)} wierszy` : i.finishedAt ? 'Ostatnio: ' + when(i.finishedAt) : 'Bezczynne')
     + row('diag', 'Diagnostyka serwera', diagInfo, false, 'Bezczynne') + row('clean', 'Czyszczenie dziennika', 'Usuwa wpisy starsze niż 90 dni', false, 'Bezczynne'));
 };
 actions('#taskList', Object.fromEntries(Object.entries(TASKS).map(([k, f]) => [k, (_, b) => f(b)])));

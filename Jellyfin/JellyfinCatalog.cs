@@ -42,7 +42,7 @@ public sealed class Entry
 }
 
 public sealed record MediaRow(long Id, long LibraryId, string Path, string Title, int? Year, string? Overview, string? Poster, string? Backdrop, int? TmdbId,
-    double? Rating, string? Duration, string? Genres, string? Cast, string? SeriesTitle, int? Season, int? Episode, string? EpisodeName, bool Special, long Size, DateTime Modified);
+    double? Rating, string? Duration, string? Genres, string? Cast, string? SeriesTitle, int? Season, int? Episode, string? EpisodeName, bool Special, long Size, DateTime Modified, string? ImdbId = null);
 public sealed record LibraryRow(long Id, string Name, string Type, string? Cover);
 
 public sealed class Snapshot
@@ -129,14 +129,14 @@ public sealed class JellyfinCatalog(string connectionString)
         var rows = new List<(MediaRow Row, ProbeData? Probe)>();
         await using (var r = await Command(c, """
             SELECT m.id,m.library_id,m.path,m.title,m.year,m.overview,m.poster,m.backdrop,m.tmdb_id,m.rating,m.duration,m.genres,m."cast",m.series_title,
-                   m.season_number,m.episode_number,m.episode_name,m.is_special,m.size_bytes,m.modified_utc,p.data
+                   m.season_number,m.episode_number,m.episode_name,m.is_special,m.size_bytes,m.modified_utc,p.data,m.imdb_id,m.imdb_rating
             FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE m.kind='video'
             """).ExecuteReaderAsync())
             while (await r.ReadAsync())
             {
                 var modified = DateTime.TryParse(r.GetString(19), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d) ? d : DateTime.UnixEpoch;
-                rows.Add((new MediaRow(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), Int(r, 4), Text(r, 5), Text(r, 6), Text(r, 7), Int(r, 8), r.IsDBNull(9) ? null : r.GetDouble(9),
-                    Text(r, 10), Text(r, 11), Text(r, 12), Text(r, 13), Int(r, 14), Int(r, 15), Text(r, 16), !r.IsDBNull(17) && r.GetInt32(17) == 1, r.GetInt64(18), modified),
+                rows.Add((new MediaRow(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), Int(r, 4), Text(r, 5), Text(r, 6), Text(r, 7), Int(r, 8), !r.IsDBNull(22) ? r.GetDouble(22) : r.IsDBNull(9) ? null : r.GetDouble(9),
+                    Text(r, 10), Text(r, 11), Text(r, 12), Text(r, 13), Int(r, 14), Int(r, 15), Text(r, 16), !r.IsDBNull(17) && r.GetInt32(17) == 1, r.GetInt64(18), modified, Text(r, 21) is { Length: > 0 } imdb ? imdb : null),
                     r.IsDBNull(20) ? null : JsonSerializer.Deserialize<ProbeData>(r.GetString(20))));
             }
 

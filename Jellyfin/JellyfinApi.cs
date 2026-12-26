@@ -20,6 +20,7 @@ static class JellyfinApi
     static readonly HashSet<string> TextSubtitles = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text"];
 
     record Login(string? Username, string? Pw);
+    record QuickSecret(string? Secret);
     record Report(string? ItemId, long? PositionTicks, bool? IsPaused, string? PlaySessionId);
     record StateUpdate(long? PlaybackPositionTicks, bool? Played, DateTimeOffset? LastPlayedDate);
     sealed class Playing { public required string Session; public required Entry Item; public bool Ended; }
@@ -44,6 +45,7 @@ static class JellyfinApi
     {
         var catalog = app.Services.GetRequiredService<JellyfinCatalog>();
         var transcoder = app.Services.GetRequiredService<Transcoder>();
+        var quick = app.Services.GetRequiredService<QuickConnect>();
         var http = app.Services.GetRequiredService<IHttpClientFactory>();
         var images = Path.Combine(dataDir, "cache", "images");
         var subtitles = Path.Combine(dataDir, "cache", "subtitles");
@@ -89,8 +91,23 @@ static class JellyfinApi
         app.MapGet("/System/Info/Public", async () => Ok(await Info()));
         app.MapMethods("/System/Ping", ["GET", "POST"], () => Ok("KINORA Server"));
         app.MapGet("/Users/Public", () => Ok(Array.Empty<object>())); // logins are not shown to strangers
-        app.MapGet("/QuickConnect/Enabled", () => Ok(false));
-        app.MapPost("/QuickConnect/Initiate", () => Results.StatusCode(401)); // the same answer as Jellyfin with Quick Connect turned off
+        static object Quick(QuickConnect.Request q) => new { Authenticated = q.UserId != null, q.Secret, q.Code, DeviceId = "", DeviceName = q.Device, AppName = q.App, AppVersion = q.Version, DateAdded = q.Added };
+        app.MapGet("/QuickConnect/Enabled", () => Ok(true));
+        app.MapPost("/QuickConnect/Initiate", (HttpContext ctx) =>
+        {
+            var header = Header(ctx);
+            var started = quick.Start(Field(header, "Device") ?? "nieznane urządzenie", Field(header, "Client") ?? "Aplikacja", Field(header, "Version") ?? "", ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+            return started == null ? Results.StatusCode(StatusCodes.Status429TooManyRequests) : Ok(Quick(started));
+        });
+        app.MapGet("/QuickConnect/Connect", (string? secret) => quick.BySecret(secret) is { } q ? Ok(Quick(q)) : Results.NotFound());
+        app.MapPost("/Users/AuthenticateWithQuickConnect", async (QuickSecret r) =>
+        {
+            if (quick.Take(r.Secret) is not { UserId: { } owner } q) return Results.Unauthorized();
+            var token = await identity.IssueTokenAsync(owner, "user", $"{q.Address} · {q.App} ({q.Device})", 3650);
+            if (await identity.AuthenticateAsync(token) is not { } user) return Results.Unauthorized(); // the account was turned off meanwhile
+            await events.WriteAsync("information", "auth", "Logowanie z aplikacji kodem", $"Użytkownik: {user.Username}; adres: {q.Address}; {q.App} ({q.Device})");
+            return Ok(new { User = await UserDto(user), AccessToken = token, ServerId = await ServerId() });
+        });
         app.MapPost("/Users/AuthenticateByName", async (Login r, HttpContext ctx) =>
         {
             var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -159,6 +176,9 @@ static class JellyfinApi
         api.MapGet("/System/Info", async () => Ok(await Info()));
         api.MapGet("/Users/Me", async (HttpContext c) => { return Ok(await UserDto(User(c))); }); // the braces matter: without them this binds to RequestDelegate and the result is lost
         api.MapPost("/Sessions/Logout", async (HttpContext c) => { await identity.RevokeTokenAsync(Token(c)!); return Results.NoContent(); });
+
+        // Somebody signed in on a phone or a computer lets another device in, always to their own account.
+        api.MapPost("/QuickConnect/Authorize", (HttpContext c, string? code) => { if (quick.ByCode(code) is not { } q) return Results.NotFound(); q.UserId = User(c).UserId; return Ok(true); });
 
         api.MapGet("/UserViews", async (HttpContext c) =>
         {
@@ -524,6 +544,7 @@ static class JellyfinApi
             Set("Id", e.Id); Set("Name", e.Name); Set("Type", e.Type); Set("SortName", e.Sort);
             Set("IsFolder", e.Type is "Series" or "Season"); Set("MediaType", e.Type is "Movie" or "Episode" ? "Video" : null);
             Set("Overview", e.Overview); Set("ProductionYear", e.Row.Year); Set("CommunityRating", e.Row.Rating is > 0 and var rating ? Math.Round(rating, 1) : null);
+            if (e.Type is "Movie" or "Series") Set("ProviderIds", new Dictionary<string, string?> { ["Tmdb"] = e.Row.TmdbId?.ToString(), ["Imdb"] = e.Row.ImdbId }.Where(p => p.Value != null).ToDictionary());
             Set("RunTimeTicks", e.Ticks); Set("Genres", e.Genres);
             Set("DateCreated", e.Added.ToString("O", CultureInfo.InvariantCulture));
             if (e.Type == "Series") { Set("DateLastMediaAdded", e.Added.ToString("O", CultureInfo.InvariantCulture)); Set("ChildCount", e.Seasons.Count); Set("RecursiveItemCount", e.Episodes.Count); }

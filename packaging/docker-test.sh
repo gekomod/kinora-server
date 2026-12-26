@@ -51,6 +51,16 @@ rm -r "$media/Film Nowy (2022)"; post /api/v1/admin/library-watch '{"seconds":10
 mkdir "$media.schowek"; mv "$media"/* "$media.schowek/"; post /api/v1/admin/library-watch '{"seconds":10}' >/dev/null; post "/api/v1/libraries/$id/scan" '{}' >/dev/null; sleep 25
 [ "$(items)" = 2 ] || { echo "Odłączony dysk skasował bibliotekę"; exit 1; }
 mv "$media.schowek"/* "$media/"; rmdir "$media.schowek"
+# Folder „:ro”: usunięcie z dysku ma się nie udać i niczego nie zmienić.
+film="$(curl -fsS -H "Authorization: Bearer $token" "$url/api/v1/media" | json "['items'][0]['id']")"
+remove(){ curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer ${2-$token}" "$url/api/v1/admin/media/$film?disk=true"; }
+[ "$(remove x '')" = 401 ]; [ "$(remove x)" = 409 ]; [ "$(items)" = 2 ]
+# Logowanie kodem: urządzenie dostaje dostęp dopiero po zgodzie w panelu.
+tv(){ curl -sS -X POST -H 'Content-Type: application/json' -H 'Authorization: MediaBrowser Client="Kinora", Device="TV", DeviceId="1", Version="1"' -d "$2" "$url$1"; }
+quick="$(tv /QuickConnect/Initiate '{}')"; secret="$(echo "$quick" | json "['Secret']")"; me="$(curl -fsS -H "Authorization: Bearer $token" $url/api/v1/admin/users | json "['users'][0]['id']")"
+[ -z "$(tv /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$secret\"}")" ]
+post /api/v1/admin/quick-connect/approve "{\"code\":\"$(echo "$quick" | json "['Code']")\",\"userId\":$me}"; echo
+tv /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$secret\"}" | json "['AccessToken']" >/dev/null
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/shutdown)"; [ "$code" = 409 ] || { echo "Wyłączanie: $code"; exit 1; }
 # Restart z panelu podmienia proces, dane zostają.
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/restart)"; [ "$code" = 202 ] || { echo "Restart: $code"; exit 1; }

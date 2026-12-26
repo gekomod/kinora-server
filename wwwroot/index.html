@@ -7,7 +7,7 @@
 <title>Kinora – Panel administracyjny</title>
 <link rel="icon" href="/assets/kinora-mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=658">
+<link rel="stylesheet" href="/assets/app.css?v=659">
 <script>document.documentElement.dataset.theme=localStorage.getItem('kinora_theme')||'violet'</script>
 </head>
 <body>
@@ -129,6 +129,12 @@
 
     <section id="devices" class="page" hidden>
       <h1 class="big title">Urządzenia</h1>
+      <form id="quickForm" class="card addbar">
+        <label class="field grow">Szybkie logowanie<input id="quickCode" required inputmode="numeric" autocomplete="off" maxlength="9" placeholder="Kod z ekranu, np. 123456"></label>
+        <label class="field">Konto<select id="quickUser"></select></label>
+        <button class="pill main" type="submit">Zaloguj urządzenie</button>
+        <p class="muted small grow">W aplikacji Kinora wybierz „Zaloguj kodem” i przepisz tutaj 6 cyfr. Hasła nie trzeba wpisywać na telewizorze.</p>
+      </form>
       <h2 class="h">Zalogowane</h2>
       <div class="card scroll"><table class="t"><thead><tr><th scope="col">Urządzenie</th><th scope="col">Adres IP</th><th scope="col">Użytkownik</th><th scope="col">Zalogowano</th><th scope="col">Dostęp</th></tr></thead><tbody id="logins"></tbody></table></div>
       <h2 class="h">Odtwarzacze</h2>
@@ -270,8 +276,26 @@
 <dialog id="details" class="dialog" aria-label="Szczegóły pozycji"></dialog>
 <dialog id="identify" class="dialog" aria-labelledby="idTitle"><div class="dialog-body stack">
   <div class="row between"><h2 class="big sub" id="idTitle">Znajdź właściwy tytuł</h2><button class="pill" data-close>Zamknij</button></div>
-  <form id="idForm" class="fields"><label class="field">Tytuł<input id="idQ" required></label><label class="field">Rok<input id="idYear" type="number" min="1888" max="2100"></label><div id="idType" class="choices" role="group" aria-label="Rodzaj"></div><button class="pill main">Szukaj w TMDB</button></form>
+  <form id="idForm" class="fields"><label class="field">Tytuł albo numer IMDb<input id="idQ" required placeholder="Tytuł lub tt0133093"></label><label class="field">Rok<input id="idYear" type="number" min="1888" max="2100"></label><div id="idType" class="choices" role="group" aria-label="Rodzaj"></div><button class="pill main">Szukaj w TMDB</button></form>
   <p id="idMsg" class="muted" role="status"></p><div id="idResults" class="stack"></div>
+</div></dialog>
+<dialog id="edit" class="dialog" aria-labelledby="edTitle"><div class="dialog-body stack">
+  <div class="row between"><h2 class="big sub" id="edTitle">Edytuj dane</h2><button class="pill" data-close>Zamknij</button></div>
+  <form id="imdbForm" class="fields"><label class="field">Numer IMDb<input id="edImdb" autocomplete="off" placeholder="tt0000000"></label><button class="pill" type="submit">Pobierz dane z tego numeru</button></form>
+  <p class="muted small">Numer jest w adresie filmu na imdb.com. Pobranie zastąpi tytuł, opis, okładkę i obsadę. Możesz też wpisać dane ręcznie poniżej.</p>
+  <form id="editForm" class="stack">
+    <div class="fields"><label class="field grow">Tytuł<input id="edName" required maxlength="200"></label><label class="field">Rok<input id="edYear" type="number" min="1888" max="2100"></label></div>
+    <label class="field">Opis<textarea id="edText" rows="6" maxlength="5000"></textarea></label>
+    <label class="field">Gatunki, po przecinku<input id="edGenres" maxlength="500"></label>
+    <label class="field">Obsada, po przecinku<input id="edCast" maxlength="2000"></label>
+    <p id="edMsg" class="muted" role="status"></p>
+    <button class="pill main" type="submit">Zapisz</button>
+  </form>
+</div></dialog>
+<dialog id="remove" class="dialog small" aria-labelledby="rmTitle"><div class="dialog-body stack">
+  <h2 class="big sub" id="rmTitle">Usuń</h2><div id="rmBody" class="stack"></div>
+  <p id="rmMsg" class="err" role="status"></p>
+  <div class="row"><button class="pill danger" id="rmDisk">Usuń z biblioteki i z dysku</button><button class="pill" id="rmBase">Usuń tylko z biblioteki</button><button class="pill" data-close>Anuluj</button></div>
 </div></dialog>
 <dialog id="folders" class="dialog small" aria-labelledby="foTitle"><div class="dialog-body stack">
   <div class="row between"><h2 class="big sub" id="foTitle">Wybierz folder</h2><button class="pill" data-close>Zamknij</button></div>
@@ -279,6 +303,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=658"></script>
+<script src="/assets/app.js?v=659"></script>
 </body>
 </html>

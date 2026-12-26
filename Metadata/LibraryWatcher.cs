@@ -67,6 +67,7 @@ sealed class LibraryWatcher(Database db, ScanCoordinator scans, IServiceProvider
             await db.SetSettingAsync("title_rules", "2");
         }
         var known = await db.GetKnownMediaAsync();
+        var hidden = await db.HiddenPathsAsync();
         var waiting = false;
         HashSet<string> pendingNow = new(StringComparer.Ordinal), missingNow = new(StringComparer.Ordinal);
         foreach (var library in libraries)
@@ -90,6 +91,7 @@ sealed class LibraryWatcher(Database db, ScanCoordinator scans, IServiceProvider
                 _offline.Remove(root);
                 foreach (var file in files)
                 {
+                    if (hidden.Contains(file)) { _tried.Remove(file); continue; } // a restored file comes back at once
                     present.Add(file);
                     if (Stamp(file) is not { } stamp) continue;
                     if (known.TryGetValue(file, out var k) && k.Stamp == stamp) continue;

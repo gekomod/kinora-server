@@ -11,6 +11,7 @@ services:
     volumes:
       - kinora-data:/var/lib/kinora
       # Lewa strona: folder na tym komputerze. Prawa: ścieżka, którą wybierzesz w panelu.
+      # „:ro” chroni pliki przed zmianą. Usuń „:ro”, jeśli chcesz usuwać filmy z dysku w panelu.
       - /mnt/filmy:/media/filmy:ro
       - /mnt/seriale:/media/seriale:ro
 

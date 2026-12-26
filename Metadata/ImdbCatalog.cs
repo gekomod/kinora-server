@@ -6,9 +6,12 @@ namespace KINORA.Server;
 
 /// <summary>Local index of IMDb non-commercial datasets. It is a title matching aid,
 /// not a source of artwork or plot descriptions.</summary>
-public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
+public sealed class ImdbCatalog(string dataDir, IHttpClientFactory http, ILogger<ImdbCatalog> log)
 {
-    private readonly string _data = Environment.GetEnvironmentVariable("KINORA_DATA_DIR") ?? "/var/lib/kinora";
+    // A file of its own: the catalogue is large and can be downloaded again, so it stays out of the backups.
+    private readonly string _folder = Path.Combine(dataDir, "imdb"), _db = Path.Combine(dataDir, "imdb", "catalog.db");
+    /// <summary>A finished import; the file is renamed only then.</summary>
+    public bool Available => File.Exists(_db);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile string _status = "not_started";
     private volatile string? _error;
@@ -21,13 +24,13 @@ public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
 
     public object Status => new
     {
-        status = _status,
+        status = _status == "not_started" && Available ? "completed" : _status,
         currentFile = _currentFile,
         processedRows = Interlocked.Read(ref _processed),
         titles = Interlocked.Read(ref _titles),
         ratings = Interlocked.Read(ref _ratings),
         startedAt = _startedAt,
-        finishedAt = _finishedAt,
+        finishedAt = _finishedAt ?? (Available && _status == "not_started" ? File.GetLastWriteTimeUtc(_db) : null),
         error = _error
     };
 
@@ -53,50 +56,32 @@ public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
         try
         {
             _status = "preparing";
-            var folder = Path.Combine(_data, "imdb");
+            var folder = _folder;
             Directory.CreateDirectory(folder);
-            var dbPath = Path.Combine(_data, "kinora.db");
+            var dbPath = _db + ".new";
+            foreach (var old in new[] { "", "-wal", "-shm", "-journal" }) File.Delete(dbPath + old);
             var cs = new SqliteConnectionStringBuilder
             {
                 DataSource = dbPath,
                 Mode = SqliteOpenMode.ReadWriteCreate,
-                Cache = SqliteCacheMode.Shared
+                Pooling = false
             }.ToString();
-            await using var db = new SqliteConnection(cs);
+            await using (var db = new SqliteConnection(cs))
+            {
             await db.OpenAsync(ct);
             await using (var schema = db.CreateCommand())
             {
                 schema.CommandText = """
-                    PRAGMA journal_mode=WAL;
+                    PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;
                     CREATE TABLE IF NOT EXISTS imdb_titles(
                       tconst TEXT PRIMARY KEY, title TEXT NOT NULL, original_title TEXT,
                       title_type TEXT, start_year INTEGER, end_year INTEGER,
                       runtime_minutes INTEGER, genres TEXT);
                     CREATE TABLE IF NOT EXISTS imdb_ratings(
                       tconst TEXT PRIMARY KEY, average_rating REAL, num_votes INTEGER);
-                    CREATE INDEX IF NOT EXISTS ix_imdb_title ON imdb_titles(title COLLATE NOCASE);
-                    CREATE INDEX IF NOT EXISTS ix_imdb_original_title ON imdb_titles(original_title COLLATE NOCASE);
-                    CREATE INDEX IF NOT EXISTS ix_imdb_year ON imdb_titles(start_year);
                     """;
                 await schema.ExecuteNonQueryAsync(ct);
             }
-            // Upgrade databases created by KINORA 0.5.0/0.5.1 without deleting any data.
-            foreach (var column in new[] { ("title_type", "TEXT"), ("end_year", "INTEGER") })
-            {
-                await using var check = db.CreateCommand();
-                check.CommandText = "PRAGMA table_info(imdb_titles)";
-                var exists = false;
-                await using (var reader = await check.ExecuteReaderAsync(ct))
-                    while (await reader.ReadAsync(ct))
-                        if (reader.GetString(1) == column.Item1) exists = true;
-                if (!exists)
-                {
-                    await using var alter = db.CreateCommand();
-                    alter.CommandText = $"ALTER TABLE imdb_titles ADD COLUMN {column.Item1} {column.Item2}";
-                    await alter.ExecuteNonQueryAsync(ct);
-                }
-            }
-
             _status = "importing_titles";
             _currentFile = "title.basics.tsv.gz";
             _titles = await DownloadAndImportAsync(db, folder, _currentFile, ImportBasicsAsync, ct);
@@ -104,6 +89,11 @@ public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
             _currentFile = "title.ratings.tsv.gz";
             _ratings = await DownloadAndImportAsync(db, folder, _currentFile, ImportRatingsAsync, ct);
             _currentFile = null;
+            // Indexes at the end: filling an indexed table is several times slower.
+            await using (var index = db.CreateCommand()) { index.CommandText = "CREATE INDEX ix_imdb_title ON imdb_titles(title COLLATE NOCASE);CREATE INDEX ix_imdb_original_title ON imdb_titles(original_title COLLATE NOCASE);"; index.CommandTimeout = 0; await index.ExecuteNonQueryAsync(ct); }
+            }
+            SqliteConnection.ClearAllPools();
+            File.Move(dbPath, _db, true);
             _status = "completed";
         }
         catch (Exception ex)
@@ -123,18 +113,7 @@ public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
         var path = Path.Combine(folder, file);
         if (!File.Exists(path) || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > TimeSpan.FromDays(14))
         {
-            var temp = path + ".download";
-            try
-            {
-                using var response = await http.GetAsync("https://datasets.imdbws.com/" + file,
-                    HttpCompletionOption.ResponseHeadersRead, ct);
-                response.EnsureSuccessStatusCode();
-                await using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024, true))
-                await using (var body = await response.Content.ReadAsStreamAsync(ct))
-                    await body.CopyToAsync(fs, 1024 * 1024, ct);
-                File.Move(temp, path, true);
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            await ImdbRatings.DownloadAsync(http.CreateClient("imdb"), path, ct);
         }
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, true);
         await using var gzip = new GZipStream(input, CompressionMode.Decompress);
@@ -234,7 +213,8 @@ public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
 
     public async Task<object> SearchAsync(string title, int? year, CancellationToken ct)
     {
-        var cs = new SqliteConnectionStringBuilder { DataSource=Path.Combine(_data,"kinora.db"), Mode=SqliteOpenMode.ReadOnly }.ToString();
+        if (!Available) return new { results = Array.Empty<object>(), error = "Najpierw pobierz katalog IMDb w zakładce Zadania." };
+        var cs = new SqliteConnectionStringBuilder { DataSource=_db, Mode=SqliteOpenMode.ReadOnly }.ToString();
         await using var db = new SqliteConnection(cs); await db.OpenAsync(ct);
         await using var cmd = db.CreateCommand();
         cmd.CommandText = """
@@ -259,5 +239,47 @@ public sealed class ImdbCatalog(HttpClient http, ILogger<ImdbCatalog> log)
                 runtimeMinutes=rd.IsDBNull(6)?(int?)null:rd.GetInt32(6), genres=rd.GetString(7),
                 rating=rd.IsDBNull(8)?(double?)null:rd.GetDouble(8), votes=rd.IsDBNull(9)?0:rd.GetInt32(9) });
         return new { results };
+    }
+
+    public sealed record Hit(string Id, string Title, int? Year, int? Minutes, string? Genres, double? Rating)
+    {
+        internal TmdbResult ToResult(bool series) => new(null, null, null, Year, null, Rating, Minutes is { } m ? m + " min" : null, Title, Genres, null, series, Id);
+    }
+
+    public async Task<Hit?> ByIdAsync(string id)
+    {
+        if (!Available) return null;
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = Columns + "WHERE t.tconst=$i";
+        cmd.Parameters.AddWithValue("$i", id);
+        return await ReadAsync(cmd);
+    }
+
+    const string Columns = "SELECT t.tconst,t.title,t.start_year,t.runtime_minutes,t.genres,r.average_rating FROM imdb_titles t LEFT JOIN imdb_ratings r ON r.tconst=t.tconst ";
+    async Task<SqliteConnection> OpenAsync() { var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _db, Mode = SqliteOpenMode.ReadOnly }.ToString()); await db.OpenAsync(); return db; }
+    static async Task<Hit?> ReadAsync(SqliteCommand cmd)
+    {
+        await using var r = await cmd.ExecuteReaderAsync();
+        return await r.ReadAsync() ? new(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetInt32(2), r.IsDBNull(3) ? null : r.GetInt32(3), r.IsDBNull(4) ? null : r.GetString(4).Replace(",", ", "), r.IsDBNull(5) ? null : r.GetDouble(5)) : null;
+    }
+
+    /// <summary>The best known title with exactly this name and, when given, about this year.</summary>
+    public async Task<Hit?> BestAsync(IEnumerable<string> titles, int? year, bool series)
+    {
+        if (!Available) return null;
+        await using var db = await OpenAsync();
+        foreach (var title in titles)
+        {
+            await using var cmd = db.CreateCommand();
+            cmd.CommandText = Columns + $"""
+                WHERE (t.title=$t COLLATE NOCASE OR t.original_title=$t COLLATE NOCASE) AND t.title_type IN({(series ? "'tvSeries','tvMiniSeries'" : "'movie','tvMovie'")}) AND ($y IS NULL OR abs(t.start_year-$y)<=1)
+                ORDER BY COALESCE(r.num_votes,0) DESC LIMIT 1
+                """;
+            cmd.Parameters.AddWithValue("$t", title);
+            cmd.Parameters.AddWithValue("$y", (object?)(series ? null : year) ?? DBNull.Value);
+            if (await ReadAsync(cmd) is { } hit) return hit;
+        }
+        return null;
     }
 }

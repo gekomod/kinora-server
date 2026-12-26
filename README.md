@@ -14,7 +14,7 @@ docker compose up -d
 
 Panel: `http://IP_SERWERA:8787`. Pierwsze wejście uruchamia kreator konta administratora.
 
-- **Dane** (baza, okładki, miniatury) są w wolumenie `/var/lib/kinora`. Filmy montuj tylko do odczytu (`:ro`).
+- **Dane** (baza, okładki, miniatury) są w wolumenie `/var/lib/kinora`. Filmy montuj tylko do odczytu (`:ro`). Jeśli chcesz usuwać je z dysku w panelu, usuń `:ro` i daj użytkownikowi kontenera prawo zapisu.
 - **NFS/SMB** podłącz na komputerze z Dockerem i dopiero ten folder zamontuj w kontenerze. Dla NFS użyj opcji `actimeo=5`, żeby nowe filmy było widać od razu.
 - **Uprawnienia:** kontener działa jako użytkownik 1000:1000. Musi on mieć prawo odczytu filmów; inny numer ustawisz przez `user:` w pliku compose (wtedy zmień też właściciela danych).
 - **Aktualizacja:** `docker compose pull && docker compose up -d`. W kontenerze panel ukrywa aktualizacje, podłączanie udziałów i wyłączanie serwera.
@@ -36,6 +36,19 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 [GPL-3.0](LICENSE)
 
 # Historia zmian
+
+## KINORA Server 0.6.59 — IMDb i szybkie logowanie
+
+- **Szybkie logowanie (Quick Connect):** aplikacja pokazuje 6 cyfr, a Ty wpisujesz je w panelu (Urządzenia → „Szybkie logowanie”) i wybierasz konto. Kod działa 10 minut i tylko raz. Protokół jest taki sam jak w Jellyfin.
+- **Oceny IMDb** przy filmach i serialach, w panelu i w aplikacjach, odświeżane co tydzień.
+- **Numer IMDb** w nazwie folderu (`Film (2020) [imdbid-tt1234567]`) albo w pliku `.nfo` (`tvshow.nfo` dla serialu) wskazuje dokładny tytuł. W „Wskaż tytuł” można wkleić link z imdb.com.
+- **Katalog tytułów IMDb** (Zadania) pomaga, gdy TMDB nie zna tytułu albo nie ma klucza TMDB. Jest w osobnym pliku i nie powiększa kopii zapasowych.
+- **Usuwanie filmów** (tylko administrator): z samej biblioteki albo także z dysku razem z napisami. Panel najpierw pokazuje, które pliki znikną i które kopie zostaną.
+- **Duplikaty** (Do poprawy): te same filmy i odcinki w kilku plikach, z rozmiarem, rozdzielczością i językami.
+- **Edycja danych:** tytuł, rok, opis, gatunki i obsada albo pobranie wszystkiego po numerze `tt0000000`. Skanowanie nie zmienia danych wpisanych ręcznie.
+- Pliki nazwane tylko `S02E01.mkv` mają numer odcinka.
+
+Dane IMDb: [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/), tylko do użytku osobistego. Information courtesy of IMDb (https://www.imdb.com). Used with permission.
 
 ## KINORA Server 0.6.58 — seriale
 
@@ -73,7 +86,7 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 - Aplikacje Kinora (Android, Samsung, LG, Windows, Switch) łączą się z serwerem tak samo jak z Jellyfin: adres `IP:8787`, login i hasło z panelu. Kod: `Jellyfin/`.
 - Działa: biblioteki, seriale z nazwami i opisami odcinków, wyszukiwanie, osoby, okładki, odtwarzanie i pobieranie oryginału, napisy (obok pliku i zaszyte w pliku), „Oglądaj dalej”, następny odcinek, obejrzane, ulubione. Każdy użytkownik ma własny postęp.
-- Nie ma: Quick Connect, wyszukiwania napisów w sieci, telewizji na żywo.
+- Nie ma: wyszukiwania napisów w sieci, telewizji na żywo.
 - Aplikacja dostaje token zwykłego użytkownika; nie da się nim wejść do panelu.
 - Miniatury: jeden plik naraz, dwa wątki, niski priorytet i ograniczona szybkość czytania.
 - Napisy w kodowaniu Windows-1250 pokazują polskie znaki. Tokeny nie trafiają do dziennika systemowego.
