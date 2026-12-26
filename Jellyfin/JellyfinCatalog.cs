@@ -376,7 +376,7 @@ sealed class JellyfinDetailsWorker(JellyfinCatalog catalog, Database db, IServic
                     if (changed > 0) catalog.Invalidate();
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { logger.LogWarning(e, "Uzupełnianie danych dla aplikacji nie powiodło się"); }
-                await Task.Delay(TimeSpan.FromMinutes(1), stop);
+                await Task.Delay(TimeSpan.FromSeconds(15), stop);
             }
         }
         catch (OperationCanceledException) { }

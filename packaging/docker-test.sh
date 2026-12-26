@@ -42,6 +42,15 @@ for _ in $(seq 40); do [ "$(codecs '' | json "['read']")" = 2 ] && break; sleep 
 codecs '' | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['read']==2 and {'name':'H.264','files':1,'server':True} in d['video'], d; tv=d['devices'][0]; assert tv['ok']==1 and tv['server']==1, d"
 codecs /server | python3 -c "import json,sys; d=json.load(sys.stdin); m={'h264','hevc','av1','vp9','mpeg4','vc1','dts','truehd','eac3','opus'}-set(d['video']+d['audio']); assert not m, m; print('FFmpeg', d['version'])"
 python3 "$(dirname "$0")/docker-test-media.py" $url $name
+# Nowy film trafia do biblioteki bez klikania, a usunięty z niej znika. Pusty folder (odłączony dysk) niczego nie kasuje.
+items(){ curl -fsS $url/api/v1/server/status | json "['mediaItems']"; }
+until_items(){ for _ in $(seq 80); do [ "$(items)" = "$1" ] && return; sleep 1; done; echo "Automatyczne sprawdzanie: jest $(items), miało być $1"; exit 1; }
+mkdir "$media/Film Nowy (2022)"; cp "$media/Film Testowy (2020)/Film Testowy (2020).mp4" "$media/Film Nowy (2022)/Film Nowy (2022).mp4"
+post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 3
+rm -r "$media/Film Nowy (2022)"; post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 2
+mkdir "$media.schowek"; mv "$media"/* "$media.schowek/"; post /api/v1/admin/library-watch '{"seconds":10}' >/dev/null; post "/api/v1/libraries/$id/scan" '{}' >/dev/null; sleep 25
+[ "$(items)" = 2 ] || { echo "Odłączony dysk skasował bibliotekę"; exit 1; }
+mv "$media.schowek"/* "$media/"; rmdir "$media.schowek"
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/shutdown)"; [ "$code" = 409 ] || { echo "Wyłączanie: $code"; exit 1; }
 # Restart z panelu podmienia proces, dane zostają.
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/restart)"; [ "$code" = 202 ] || { echo "Restart: $code"; exit 1; }

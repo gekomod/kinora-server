@@ -15,7 +15,7 @@ docker compose up -d
 Panel: `http://IP_SERWERA:8787`. Pierwsze wejście uruchamia kreator konta administratora.
 
 - **Dane** (baza, okładki, miniatury) są w wolumenie `/var/lib/kinora`. Filmy montuj tylko do odczytu (`:ro`).
-- **NFS/SMB** podłącz na komputerze z Dockerem i dopiero ten folder zamontuj w kontenerze.
+- **NFS/SMB** podłącz na komputerze z Dockerem i dopiero ten folder zamontuj w kontenerze. Dla NFS użyj opcji `actimeo=5`, żeby nowe filmy było widać od razu.
 - **Uprawnienia:** kontener działa jako użytkownik 1000:1000. Musi on mieć prawo odczytu filmów; inny numer ustawisz przez `user:` w pliku compose (wtedy zmień też właściciela danych).
 - **Aktualizacja:** `docker compose pull && docker compose up -d`. W kontenerze panel ukrywa aktualizacje, podłączanie udziałów i wyłączanie serwera.
 - **Własny obraz:** `docker build -t kinora-server .`
@@ -36,6 +36,12 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 [GPL-3.0](LICENSE)
 
 # Historia zmian
+
+## KINORA Server 0.6.57 — nowe filmy same w bibliotece
+
+- Serwer wykrywa nowe, zmienione i usunięte pliki na żywo (Biblioteki → „Wykrywaj nowe filmy na żywo”). Działa też na udziałach NFS i SMB. Plik w trakcie kopiowania czeka, aż przestanie rosnąć.
+- Przy NFS dodaj opcję montowania `actimeo=5`; bez niej system pokazuje nowe pliki z opóźnieniem do minuty.
+- Gdy dysk lub udział się odłączy i folder jest pusty, biblioteka i historia oglądania zostają. Dotyczy to także ręcznego skanowania.
 
 ## KINORA Server 0.6.56 — przetwarzanie wideo
 

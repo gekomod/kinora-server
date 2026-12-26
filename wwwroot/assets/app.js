@@ -275,8 +275,13 @@ const TYPES = [['movies', 'Filmy'], ['series', 'Seriale'], ['music', 'Muzyka'], 
 const libType = choices('#libType', TYPES.filter(t => ['movies', 'series', 'mixed'].includes(t[0])), 'movies');
 const proto = choices('#mProto', [['smb', 'SMB / CIFS'], ['nfs', 'NFS']], 'smb', v => { document.querySelectorAll('.smb').forEach(x => { x.hidden = v !== 'smb'; }); $('#mShareLabel').textContent = v === 'smb' ? 'Nazwa udziału' : 'Ścieżka eksportu'; $('#mShare').placeholder = v === 'smb' ? 'Filmy' : '/volume1/Filmy'; });
 let mountsAt = 0;
+function drawWatch(w) {
+  if (document.activeElement !== $('#watchMode')) { const s = $('#watchMode'), v = String(w.seconds); if (![...s.options].some(o => o.value === v)) s.add(new Option(`Co ${v} s`, v)); s.value = v; }
+  $('#watchInfo').textContent = w.seconds ? 'Skopiowany film sam pojawia się w bibliotece, a usunięty z niej znika. Działa też na udziałach sieciowych.' + (w.lastCheckUtc ? ' Ostatnio sprawdzono: ' + when(w.lastCheckUtc) : '') : 'Nowe pliki pojawią się dopiero po kliknięciu „Skanuj”.';
+}
+$('#watchMode').onchange = async e => { const r = await run(null, () => post('/admin/library-watch', { seconds: +e.target.value }), 'Zapisano.'); e.target.blur(); if (r) drawWatch(r); };
 LOAD.libs = async () => {
-  const [l, s] = await Promise.all([api('/libraries'), api('/scans/active')]); const busy = new Map(s.scans.map(j => [j.libraryId, j]));
+  const [l, s, w] = await Promise.all([api('/libraries'), api('/scans/active'), api('/admin/library-watch')]); drawWatch(w); const busy = new Map(s.scans.map(j => [j.libraryId, j]));
   setHtml($('#libCards'), l.libraries.map(x => { const j = busy.get(x.id); return `<div class="card lib"><img class="lib-art" src="${esc(x.cover || '/assets/panel-hero.jpg')}" alt=""><div class="lib-body"><h2 class="big sub">${esc(x.name)}</h2><div>${esc(typeName(x.type))} · ${items(x.mediaCount)}</div><div>${x.paths.map(p => `<div class="path"><code>${esc(p.path)}</code><button class="link" data-act="unpath" data-id="${p.id}" data-path="${esc(p.path)}" aria-label="Odłącz folder ${esc(p.path)}">Odłącz</button></div>`).join('') || '<span class="warn small">Brak folderu</span>'}</div>${j ? `<div class="accent small">Skanowanie: ${num(j.found)} plików</div><div class="bar busy"><i></i></div>` : ''}<div class="row"><button class="pill" data-act="scan" data-id="${x.id}" ${j || !x.paths.length ? 'disabled' : ''}>Skanuj</button><button class="pill" data-act="path" data-id="${x.id}">Dodaj folder</button><button class="pill" data-act="remove" data-id="${x.id}" data-name="${esc(x.name)}" ${j ? 'disabled' : ''}>Usuń</button></div></div></div>`; }).join('') || '<p class="card empty">Nie masz jeszcze żadnej biblioteki. Podaj nazwę i folder w formularzu powyżej.</p>');
   if (Date.now() - mountsAt > 30000) await loadMounts();
 };
@@ -286,7 +291,7 @@ async function loadMounts() {
 }
 actions('#libCards', {
   scan: async (d, b) => { await run(b, () => post(`/libraries/${d.id}/scan`), 'Rozpoczęto skanowanie.'); load(true); },
-  path: d => pickFolder(async p => { if (await run(null, () => post(`/libraries/${d.id}/paths`, { path: p }), 'Dodano folder. Uruchom skanowanie, aby dodać z niego pliki.')) load(true); }),
+  path: d => pickFolder(async p => { if (await run(null, () => post(`/libraries/${d.id}/paths`, { path: p }), 'Dodano folder. Kliknij „Skanuj” albo poczekaj chwilę.')) load(true); }),
   unpath: async d => { if (await ask(`Odłączyć folder ${d.path} od biblioteki? Pliki zostaną na dysku.`, 'Odłącz folder')) { await run(null, () => del('/library/paths/' + d.id), 'Folder odłączony.'); load(true); } },
   remove: async d => { if (await ask(`Usunąć bibliotekę ${d.name} razem z jej historią oglądania? Pliki zostaną na dysku.`, 'Usuń bibliotekę')) { await run(null, () => del('/libraries/' + d.id), `Usunięto bibliotekę ${d.name}. Pliki zostały na dysku.`); load(true); } }
 });
@@ -406,7 +411,7 @@ LOAD.tasks = async () => {
   const [s, i, b] = await Promise.all([api('/scans/active'), api('/metadata/imdb/status'), api('/admin/backups')]);
   const imdbBusy = i.startedAt && !i.finishedAt && !['not_started', 'completed', 'failed', 'error'].includes(i.status);
   const row = (id, n, w, busy, state, label = 'Uruchom') => `<div class="card item"><div class="txt"><h3>${n}</h3><p class="muted small">${esc(w)}</p></div><strong class="${busy ? 'accent' : 'muted'}">${esc(state)}</strong><button class="pill" data-act="${id}" ${busy ? 'disabled' : ''}>${label}</button></div>`;
-  setHtml($('#taskList'), row('scan', 'Skanowanie bibliotek', 'Szuka nowych i usuniętych plików', s.scans.length > 0, s.scans.length ? `W trakcie, ${num(s.scans.reduce((a, j) => a + j.found, 0))} plików` : 'Bezczynne')
+  setHtml($('#taskList'), row('scan', 'Skanowanie bibliotek', 'Sprawdza wszystkie pliki od nowa. Nowe serwer znajduje sam.', s.scans.length > 0, s.scans.length ? `W trakcie, ${num(s.scans.reduce((a, j) => a + j.found, 0))} plików` : 'Bezczynne')
     + row('backup', 'Kopia zapasowa bazy', 'Automatycznie co 24 godziny', false, b.items.length ? 'Ostatnia: ' + when(b.items[0].createdUtc) : 'Brak kopii')
     + row('imdb', 'Import katalogu IMDb', i.error ? 'Błąd: ' + i.error : 'Dodatkowe tytuły i oceny', imdbBusy, imdbBusy ? `W trakcie, ${num(i.processedRows)} wierszy` : i.finishedAt ? 'Ostatnio: ' + when(i.finishedAt) : 'Bezczynne')
     + row('diag', 'Diagnostyka serwera', diagInfo, false, 'Bezczynne') + row('clean', 'Czyszczenie dziennika', 'Usuwa wpisy starsze niż 90 dni', false, 'Bezczynne'));

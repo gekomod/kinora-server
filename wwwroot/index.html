@@ -7,7 +7,7 @@
 <title>Kinora – Panel administracyjny</title>
 <link rel="icon" href="/assets/kinora-mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=656">
+<link rel="stylesheet" href="/assets/app.css?v=657">
 <script>document.documentElement.dataset.theme=localStorage.getItem('kinora_theme')||'violet'</script>
 </head>
 <body>
@@ -154,6 +154,9 @@
         <div id="libType" class="choices" role="group" aria-label="Typ biblioteki"></div>
         <button type="submit" class="pill main">Dodaj bibliotekę</button>
       </form>
+      <div class="card form">
+        <label class="line"><span>Wykrywaj nowe filmy na żywo<small class="muted" id="watchInfo"></small></span><select id="watchMode"><option value="10">Na żywo</option><option value="300">Co 5 minut</option><option value="3600">Co godzinę</option><option value="0">Wyłączone</option></select></label>
+      </div>
       <div id="libCards" class="grid g300"></div>
       <h2 class="h">Udziały sieciowe</h2>
       <div id="mounts" class="card list"></div>
@@ -276,6 +279,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=656"></script>
+<script src="/assets/app.js?v=657"></script>
 </body>
 </html>
