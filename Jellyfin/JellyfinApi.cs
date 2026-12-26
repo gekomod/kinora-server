@@ -12,6 +12,9 @@ namespace KINORA.Server;
 /// </summary>
 static class JellyfinApi
 {
+    /// <summary>The real format of the file; its name only until the file has been read. TVs choose the decoder by it.</summary>
+    static string ContainerOf(Entry e) => e.Probe?.Container is { Length: > 0 } real ? real : Path.GetExtension(e.Row.Path).TrimStart('.').ToLowerInvariant();
+
     const string CompatibleVersion = "10.10.7";
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = null, DictionaryKeyPolicy = null, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     static readonly HashSet<string> TextSubtitles = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text"];
@@ -309,7 +312,7 @@ static class JellyfinApi
             if (e.Probe.Duration > 0) e.Ticks = (long)(e.Probe.Duration * JellyfinCatalog.TicksPerSecond);
             await catalog.SaveProbeAsync(e.Row.Id, e.Probe);
         }
-        async Task<IResult> Stream(string id) => await FileOf(id) is { } e ? Results.File(e.Row.Path, PlaybackFiles.ContentType(Path.GetExtension(e.Row.Path)), enableRangeProcessing: true) : Results.NotFound();
+        async Task<IResult> Stream(string id) => await FileOf(id) is { } e ? Results.File(e.Row.Path, PlaybackFiles.ContentType("." + ContainerOf(e)), enableRangeProcessing: true) : Results.NotFound();
         api.MapMethods("/Videos/{id}/stream", ["GET", "HEAD"], Stream);
         api.MapMethods("/Videos/{id}/stream.{container}", ["GET", "HEAD"], (string id, string container) => Stream(id));
         api.MapGet("/Items/{id}/Download", async (string id) => await FileOf(id) is { } e ? Results.File(e.Row.Path, "application/octet-stream", Path.GetFileName(e.Row.Path), enableRangeProcessing: true) : Results.NotFound());
@@ -519,7 +522,7 @@ static class JellyfinApi
                 });
             var o = new Dictionary<string, object>
             {
-                ["Id"] = e.Id, ["Name"] = Path.GetFileNameWithoutExtension(e.Row.Path), ["Type"] = "Default", ["Protocol"] = "File", ["Container"] = Path.GetExtension(e.Row.Path).TrimStart('.').ToLowerInvariant(), ["Size"] = e.Row.Size,
+                ["Id"] = e.Id, ["Name"] = Path.GetFileNameWithoutExtension(e.Row.Path), ["Type"] = "Default", ["Protocol"] = "File", ["Container"] = ContainerOf(e), ["Size"] = e.Row.Size,
                 ["SupportsDirectPlay"] = true, ["SupportsDirectStream"] = true, ["SupportsTranscoding"] = false, ["MediaStreams"] = streams,
             };
             if (e.Ticks is > 0 and var length) { o["RunTimeTicks"] = length; o["Bitrate"] = (long)(e.Row.Size * 8.0 * JellyfinCatalog.TicksPerSecond / length); }

@@ -29,7 +29,17 @@ dotnet publish -c Release -r linux-x64 -o publish/linux-x64
 ./install-debian.sh publish/linux-x64/kinora-server
 ```
 
+## Licencja
+
+[GPL-3.0](LICENSE)
+
 # Historia zmian
+
+## KINORA Server 0.6.53 — Kodeki
+
+- Zakładka „Kodeki”: formaty w bibliotece, pliki, których nie odtworzy Samsung, LG lub Switch, wersja i kodeki FFmpeg, karta do obróbki wideo.
+- Serwer rozpoznaje prawdziwy format pliku, a nie końcówkę nazwy, i taki typ podaje aplikacjom.
+- Uszkodzone pliki są widoczne w panelu.
 
 ## KINORA Server 0.6.52 — Docker
 

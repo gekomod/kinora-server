@@ -85,13 +85,13 @@ function pager(sel, page, total, go) {
 const ICON = {
   dash: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   users: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', devices: 'M3 5h18v12H3zM8 21h8', monitor: 'M3 13h4l3-8 4 14 3-6h4',
-  libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8',
+  libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8', codecs: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   tasks: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', keys: 'M8 15a4 4 0 1 1 3-7l10 0v4h-3v3h-3v-3h-4a4 4 0 0 1-3 3z', updates: 'M12 20V9M7 13l5-5 5 5M5 4h14',
   log: 'M5 6h14M5 12h14M5 18h9', settings: 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h4c2 0 2-3 2-3 0-5-4-9-9-9zM7 11h1M10 7h1M15 7h1',
   scan: 'M20 12a8 8 0 1 1-3-6M20 3v5h-5', backup: 'M12 4v11M7 11l5 5 5-5M5 20h14', power: 'M12 3v8M7 6a8 8 0 1 0 10 0', folder: 'M3 6h7l2 3h9v10H3z'
 };
-const TITLE = { dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', tasks: 'Zadania', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
-const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick']], ['SYSTEM', ['tasks', 'keys', 'updates', 'log', 'settings']]];
+const TITLE = { dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki', tasks: 'Zadania', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
+const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'keys', 'updates', 'log', 'settings']]];
 $('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
 const LOAD = {};
 function openView() {
@@ -362,6 +362,21 @@ LOAD.fix = async () => {
 const stillMissing = r => !r.metadata?.poster || !r.metadata?.overview;
 actions('#fixList', { identify: d => openIdentify(fixItems[d.i]), refresh: async (d, b) => { const m = fixItems[d.i]; if (await run(b, () => post(`/media/${m.id}/refresh-metadata`), r => stillMissing(r) ? `${m.title}: TMDB nie ma wszystkich danych w wybranym języku.` : `Uzupełniono: ${m.title}.`)) load(true); } });
 $('#fixPage').onclick = e => run(e.currentTarget, async () => { let ok = 0; const list = [...fixItems]; for (const [i, m] of list.entries()) { notice(`Pobieranie metadanych: ${i + 1} z ${list.length}…`); try { if (!stillMissing(await post(`/media/${m.id}/refresh-metadata`))) ok++; } catch { if (!me) return { ok, all: list.length }; } } await LOAD.fix(); return { ok, all: list.length }; }, r => `Uzupełniono ${r.ok} z ${r.all}. Pozostałym wskaż tytuł ręcznie.`);
+
+/* ---------- codecs ---------- */
+let codecPage = 1; const LEVEL = { broken: ['Uszkodzony plik', 'err'], video: ['Nie zagra', 'err'], silent: ['Bez dźwięku', 'warn'], partial: ['Częściowo', 'accent'] };
+const files = n => plural(n, 'plik', 'pliki', 'plików');
+const codecDevice = choices('#cDevice', [['samsung', 'Samsung'], ['lg', 'LG'], ['switch', 'Switch']], 'samsung', () => { codecPage = 1; load(); });
+LOAD.codecs = async () => {
+  const d = await api(`/admin/codecs?device=${codecDevice.value}&page=${codecPage}`); codecPage = d.page;
+  $('#cFacts').innerHTML = [['FFmpeg', d.ffmpeg.available ? esc(d.ffmpeg.version) : '<span class="err">Brak. Zainstaluj pakiet ffmpeg.</span>'], ['Dekodery', d.ffmpeg.available ? `${num(d.ffmpeg.video)} obrazu · ${num(d.ffmpeg.audio)} dźwięku` : '–'], ['Karta do obróbki wideo', d.gpu ? esc(d.gpu) : 'Brak'], ['Sprawdzone pliki', `${num(d.read + d.broken)} z ${num(d.files)}${d.waiting ? ' · trwa' : ''}`]].map(([k, v]) => `<div><div class="k">${k}</div><strong>${v}</strong></div>`).join('');
+  $('#cDevices').innerHTML = d.devices.map(x => { const p = d.read ? Math.floor(x.ok / d.read * 100) : 0; return `<div class="card meter"><span class="muted">${esc(x.name)}</span><strong>${p}%</strong><div class="bar"><i style="width:${p}%"></i></div><span class="muted small">${[`zagra ${num(x.ok)}`, x.partial && `częściowo ${num(x.partial)}`, x.silent && `bez dźwięku ${num(x.silent)}`, x.video && `nie zagra ${num(x.video)}`].filter(Boolean).join(' · ')}</span></div>`; }).join('');
+  $('#cRule').textContent = d.devices.find(x => x.id === d.device).rule;
+  $('#cList').innerHTML = d.items.map(m => `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)} ${esc(episode(m) || (m.year ? `(${m.year})` : ''))}</h3><p><b class="${LEVEL[m.level][1]}">${LEVEL[m.level][0]}</b> · ${esc(m.problem)}</p><p class="muted small">${esc(m.path)}</p></div></div>`).join('') || empty(d.read ? 'Wszystkie sprawdzone pliki powinny się odtworzyć.' : 'Serwer jeszcze nie sprawdził plików. Zrobi to sam w ciągu kilku minut po skanowaniu.');
+  pager('#cPager', d.page, d.totalPages, p => { codecPage = p; load(); });
+  $('#cLibrary').innerHTML = [['Obraz', d.video], ['Dźwięk', d.audio], ['Napisy', d.subtitles]].map(([t, list]) => `<div class="card pad"><h3>${t}</h3>${list.map(c => `<div class="entry"><span class="txt">${esc(c.name)}${c.server === false ? '<small class="warn">Serwer nie ma tego dekodera</small>' : ''}</span><span class="muted">${files(c.files)}</span></div>`).join('') || empty('Brak danych.')}</div>`).join('');
+};
+$('#cAll').ontoggle = async e => { if (!e.target.open || $('#cAllList').innerHTML) return; const d = await run(null, () => api('/admin/codecs/server')); if (d) $('#cAllList').innerHTML = d.available ? [['Obraz', d.video], ['Dźwięk', d.audio], ['Napisy', d.subtitles]].map(([t, l]) => `<div><h3>${t} (${num(l.length)})</h3><p class="muted small">${l.map(esc).join(', ')}</p></div>`).join('') : ''; };
 
 /* ---------- thumbnails ---------- */
 let trickPage = 1, trickItems = []; const TP = { ready: 'Gotowe', failed: 'Błąd', queued: 'W kolejce', probing: 'Generowanie', indexing: 'Generowanie', not_generated: 'Brak' };

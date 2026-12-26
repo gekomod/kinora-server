@@ -7,7 +7,7 @@
 <title>Kinora – Panel administracyjny</title>
 <link rel="icon" href="/assets/kinora-mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=652">
+<link rel="stylesheet" href="/assets/app.css?v=653">
 <script>document.documentElement.dataset.theme=localStorage.getItem('kinora_theme')||'violet'</script>
 </head>
 <body>
@@ -186,6 +186,21 @@
       <div id="fixPager" class="pager"></div>
     </section>
 
+    <section id="codecs" class="page" hidden>
+      <h1 class="big title">Kodeki</h1>
+      <div id="cFacts" class="card facts"></div>
+      <h2 class="h">Co się odtworzy</h2>
+      <p class="muted">Serwer wysyła oryginalny plik i na razie go nie przerabia, więc film musi obsłużyć samo urządzenie. Android i Windows używają własnego odtwarzacza i obsługują wszystkie te formaty.</p>
+      <div id="cDevices" class="grid g300"></div>
+      <h2 class="h">Pliki z problemem</h2>
+      <div id="cDevice" class="choices" role="group" aria-label="Urządzenie"></div>
+      <p id="cRule" class="muted small"></p>
+      <div id="cList" class="stack"></div>
+      <div id="cPager" class="pager"></div>
+      <h2 class="h">Kodeki w Twojej bibliotece</h2>
+      <div id="cLibrary" class="grid g300"></div>
+      <details class="card pad fold" id="cAll"><summary>Wszystkie kodeki serwera</summary><p>Kodeki są częścią FFmpeg, dlatego nie instaluje się ich osobno. Nowe przychodzą razem z nowszą wersją FFmpeg.</p><div id="cAllList" class="stack"></div></details>
+    </section>
     <section id="trick" class="page" hidden>
       <div class="row between"><h1 class="big title">Miniatury</h1><button class="pill main" id="trickAll">Generuj brakujące na tej stronie</button></div>
       <p class="muted">Podglądy na pasku przewijania. Serwer przetwarza jeden plik naraz, z ograniczoną szybkością.</p>
@@ -253,6 +268,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=652"></script>
+<script src="/assets/app.js?v=653"></script>
 </body>
 </html>

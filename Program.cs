@@ -250,6 +250,8 @@ app.MapGet("/api/v1/admin/devices",async(HttpContext ctx)=>{return Results.Ok(ne
 app.MapDelete("/api/v1/admin/devices/{id:long}",async(long id,EventLogStore events)=>{if(!await identity.RevokeLoginAsync(id))return Results.NotFound(new{error="Ta sesja już wygasła lub została zakończona."});await events.WriteAsync("information","auth","Wylogowano urządzenie",$"Sesja ID: {id}");return Results.Ok(new{status="revoked"});});
 app.MapPost("/api/v1/admin/sessions/{id}/stop",async(string id,EventLogStore events)=>{if(!await identity.AdminStopSessionAsync(id))return Results.NotFound(new{error="Ta sesja już się zakończyła."});await events.WriteAsync("information","server","Zakończono sesję odtwarzania z panelu",$"Sesja: {id}");return Results.Ok(new{status="stopped"});});
 app.MapGet("/api/v1/admin/media/issues",async(string? kind,int? page,int? pageSize)=>Results.Ok(await db.MediaIssuesAsync(kind??"metadata",page??1,pageSize??30)));
+app.MapGet("/api/v1/admin/codecs",async(string? device,int? page,int? pageSize,JellyfinCatalog catalog)=>Results.Ok(await CodecReport.BuildAsync(catalog,device,page??1,pageSize??30)));
+app.MapGet("/api/v1/admin/codecs/server",async()=>{var t=await CodecReport.Tools.GetAsync();return Results.Ok(new{t.Available,t.Version,t.Video,t.Audio,t.Subtitles});});
 app.MapPost("/api/v1/admin/server/{action}",async(string action,IHostApplicationLifetime lifetime,EventLogStore events)=>{
  if(action is not ("restart" or "shutdown"))return Results.NotFound();
  if(action=="restart"&&!OperatingSystem.IsLinux())return Results.BadRequest(new{error="Restart z panelu działa tylko na Linuksie."});
@@ -347,7 +349,7 @@ static class StorageBrowser{
 sealed record NetworkMountInfo(string Source,string MountPoint,string FileSystem,string Protocol);
 sealed record SubtitleFile(string Path,string Label,string? Language);
 static class PlaybackFiles{
- public static string ContentType(string ext)=>ext.ToLowerInvariant() switch{".mp4" or ".m4v"=>"video/mp4",".webm"=>"video/webm",".ogv"=>"video/ogg",".mpg" or ".mpeg"=>"video/mpeg",".ts"=>"video/mp2t",_=>"video/x-matroska"};
+ public static string ContentType(string ext)=>ext.ToLowerInvariant() switch{".mp4" or ".m4v"=>"video/mp4",".webm"=>"video/webm",".ogv"=>"video/ogg",".mpg" or ".mpeg"=>"video/mpeg",".ts" or ".mts" or ".m2ts"=>"video/mp2t",".avi"=>"video/x-msvideo",".wmv" or ".asf"=>"video/x-ms-wmv",_=>"video/x-matroska"};
  public static List<SubtitleFile> FindSubtitles(string videoPath){
   var dir=Path.GetDirectoryName(videoPath)!;var stem=Path.GetFileNameWithoutExtension(videoPath);
   var supported=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".srt",".vtt",".ass",".ssa"};

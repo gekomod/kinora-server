@@ -30,6 +30,12 @@ post "/api/v1/libraries/$id/paths" '{"path":"/media/filmy"}'; echo
 post "/api/v1/libraries/$id/scan" '{}'; echo
 count=0; for _ in $(seq 20); do count="$(curl -fsS $url/api/v1/server/status | json "['mediaItems']")"; [ "$count" = 1 ] && break; sleep 1; done
 [ "$count" = 1 ] || { echo "Skan nie znalazł filmu"; exit 1; }
+# Kodeki: plik MP4 z H.264 ma zagrać wszędzie, a FFmpeg z obrazu ma mieć popularne dekodery.
+codecs(){ curl -fsS -H "Authorization: Bearer $token" "$url/api/v1/admin/codecs$1"; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' $url/api/v1/admin/codecs)" = 401 ]
+for _ in $(seq 40); do [ "$(codecs '' | json "['read']")" = 1 ] && break; sleep 1; done
+codecs '' | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['read']==1 and d['video'][0]=={'name':'H.264','files':1,'server':True}, d; assert all(x['ok']==1 for x in d['devices']), d"
+codecs /server | python3 -c "import json,sys; d=json.load(sys.stdin); m={'h264','hevc','av1','vp9','mpeg4','vc1','dts','truehd','eac3','opus'}-set(d['video']+d['audio']); assert not m, m; print('FFmpeg', d['version'])"
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/shutdown)"; [ "$code" = 409 ] || { echo "Wyłączanie: $code"; exit 1; }
 # Restart z panelu podmienia proces, dane zostają.
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/restart)"; [ "$code" = 202 ] || { echo "Restart: $code"; exit 1; }

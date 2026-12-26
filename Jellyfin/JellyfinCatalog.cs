@@ -10,7 +10,8 @@ namespace KINORA.Server;
 
 public sealed record ProbeStream(int Index, string Type, string? Codec, string? Language, string? Title, int? Width, int? Height,
     string? Range, int? BitDepth, int? Channels, string? Layout, string? Profile, bool Default, bool Forced);
-public sealed record ProbeData(double Duration, List<ProbeStream> Streams);
+/// <summary>Container is what the file really is (mkv, avi, mp4…), whatever its name says; "" when it cannot be read, null when read by a version that did not record it.</summary>
+public sealed record ProbeData(double Duration, List<ProbeStream> Streams, string? Container = null);
 public sealed record SeasonEpisode(int Number, string? Name, string? Overview, string? Still, int? Runtime);
 public sealed record UserState(bool Favorite, bool Played, long PositionTicks, string? LastPlayed);
 
@@ -243,7 +244,7 @@ public sealed class JellyfinCatalog(string connectionString)
     {
         var list = new List<(long, string)>();
         await using var c = await OpenAsync();
-        await using var r = await Command(c, "SELECT m.id,m.path FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE p.media_id IS NULL ORDER BY m.id LIMIT $l", ("$l", limit)).ExecuteReaderAsync();
+        await using var r = await Command(c, "SELECT m.id,m.path FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE p.media_id IS NULL OR json_extract(p.data,'$.Container') IS NULL ORDER BY m.id LIMIT $l", ("$l", limit)).ExecuteReaderAsync();
         while (await r.ReadAsync()) list.Add((r.GetInt64(0), r.GetString(1)));
         return list;
     }
@@ -306,7 +307,7 @@ public static class FileDetails
         try
         {
             var (code, output, _) = await LowPriority.RunAsync("ffprobe", ["-v", "error", "-show_format", "-show_streams", "-of", "json", path], TimeSpan.FromSeconds(30), cancel);
-            if (code != 0) return new(0, []);
+            if (code != 0) return new(0, [], "");
             using var doc = JsonDocument.Parse(output);
             var root = doc.RootElement;
             double duration = 0;
@@ -325,11 +326,12 @@ public static class FileDetails
                         type == "Video" ? Range(s) : null, type == "Video" ? pixel.Contains("p10") ? 10 : pixel.Contains("p12") ? 12 : 8 : null,
                         Num(s, "channels"), Str(s, "channel_layout"), Str(s, "profile"), Flag(flags, "default"), Flag(flags, "forced")));
                 }
-            return new(duration, streams);
+            return new(duration, streams, Container(Str(format, "format_name")));
         }
-        catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested) { return new(0, []); }
+        catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested) { return new(0, [], ""); }
     }
 
+    static string Container(string? format) => format?.Split(',')[0] switch { "matroska" => "mkv", "mov" => "mp4", "mpegts" => "ts", "asf" => "wmv", "mpeg" => "mpg", var x => x ?? "" };
     static string? Codec(string? name) => name switch { "hdmv_pgs_subtitle" => "PGSSUB", "dvd_subtitle" => "DVDSUB", "dvb_subtitle" => "DVBSUB", _ => name };
     static string Range(JsonElement s)
     {
