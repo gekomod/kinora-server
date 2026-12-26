@@ -37,6 +37,15 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.60 — napisy z sieci, dostęp do bibliotek, kosz
+
+- Napisy z OpenSubtitles: wpisz klucz w „Ogólne”, a potem pobieraj po jednym (film → „Napisy”) albo hurtem („Do poprawy → Brak napisów”). Najwyżej są te, które pasują dokładnie do pliku. Szukać mogą też aplikacje Kinora.
+- Napisy zapisują się obok filmu. Gdy folder jest tylko do odczytu („:ro”), trafiają do folderu danych serwera, a aplikacje widzą je tak samo.
+- Dostęp do bibliotek: w „Użytkownicy → Biblioteki” wybierz, co widzi dane konto. Pozostałych filmów nie otworzy żadna aplikacja.
+- Kosz: film usunięty z dysku czeka 7 dni w folderze `.kinora-kosz` tej samej biblioteki. Przywrócisz go w „Do poprawy → Kosz”; tam też zmienisz liczbę dni. Usuwać i przywracać może tylko administrator w panelu.
+- **Zmiana w API:** `/api/v1/media`, `/api/v1/series`, `/api/v1/libraries` i `/api/v1/client` wymagają teraz zalogowania.
+- Odcinki leżące prosto w folderze serialu (bez folderu sezonu) są w aplikacjach jednym serialem, a nie osobnymi filmami.
+
 ## KINORA Server 0.6.59 — IMDb i szybkie logowanie
 
 - **Szybkie logowanie (Quick Connect):** aplikacja pokazuje 6 cyfr, a Ty wpisujesz je w panelu (Urządzenia → „Szybkie logowanie”) i wybierasz konto. Kod działa 10 minut i tylko raz. Protokół jest taki sam jak w Jellyfin.
@@ -86,7 +95,7 @@ Dane IMDb: [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commerc
 
 - Aplikacje Kinora (Android, Samsung, LG, Windows, Switch) łączą się z serwerem tak samo jak z Jellyfin: adres `IP:8787`, login i hasło z panelu. Kod: `Jellyfin/`.
 - Działa: biblioteki, seriale z nazwami i opisami odcinków, wyszukiwanie, osoby, okładki, odtwarzanie i pobieranie oryginału, napisy (obok pliku i zaszyte w pliku), „Oglądaj dalej”, następny odcinek, obejrzane, ulubione. Każdy użytkownik ma własny postęp.
-- Nie ma: wyszukiwania napisów w sieci, telewizji na żywo.
+- Nie ma: telewizji na żywo.
 - Aplikacja dostaje token zwykłego użytkownika; nie da się nim wejść do panelu.
 - Miniatury: jeden plik naraz, dwa wątki, niski priorytet i ograniczona szybkość czytania.
 - Napisy w kodowaniu Windows-1250 pokazują polskie znaki. Tokeny nie trafiają do dziennika systemowego.

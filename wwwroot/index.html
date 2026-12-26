@@ -112,6 +112,16 @@
         </section>
         <div class="row"><button class="pill main" type="submit">Zapisz zmiany</button><button class="pill" type="button" id="tmdbTest">Sprawdź połączenie z TMDB</button></div>
       </form>
+      <form id="osForm" class="stack">
+        <section class="card form">
+          <h2 class="h">Napisy z OpenSubtitles</h2>
+          <p class="muted">Załóż darmowe konto na opensubtitles.com, a potem utwórz klucz na opensubtitles.com/consumers. Bez loginu i hasła pobierzesz tylko kilka napisów dziennie.</p>
+          <label class="line"><span>Klucz API<small id="osState" class="muted"></small></span><input id="osKey" type="password" autocomplete="off" placeholder="Zostaw puste, aby nie zmieniać"></label>
+          <label class="line"><span>Login</span><input id="osUser" autocomplete="off" maxlength="80"></label>
+          <label class="line"><span>Hasło</span><input id="osPass" type="password" autocomplete="new-password" placeholder="Zostaw puste, aby nie zmieniać"></label>
+        </section>
+        <div class="row"><button class="pill main" type="submit">Zapisz i sprawdź</button></div>
+      </form>
     </section>
 
     <section id="users" class="page" hidden>
@@ -189,7 +199,7 @@
     </section>
 
     <section id="fix" class="page" hidden>
-      <div class="row between"><h1 class="big title">Do poprawy</h1><button class="pill" id="fixPage">Pobierz metadane dla tej strony</button></div>
+      <div class="row between"><h1 class="big title">Do poprawy</h1><div class="row"><button class="pill" id="fixPage">Pobierz metadane dla tej strony</button><button class="pill" id="fixSubs" hidden>Pobierz polskie napisy dla tej strony</button></div></div>
       <div id="fixKind" class="choices" role="group" aria-label="Rodzaj braków"></div>
       <div id="fixList" class="stack"></div>
       <div id="fixPager" class="pager"></div>
@@ -292,6 +302,19 @@
     <button class="pill main" type="submit">Zapisz</button>
   </form>
 </div></dialog>
+<dialog id="subs" class="dialog" aria-labelledby="suTitle"><div class="dialog-body stack">
+  <div class="row between"><h2 class="big sub" id="suTitle">Napisy</h2><button class="pill" data-close>Zamknij</button></div>
+  <div id="suHave"></div>
+  <div class="row between"><div id="suLang" class="choices" role="group" aria-label="Język napisów"></div><button class="pill main" id="suFind">Szukaj</button></div>
+  <p id="suMsg" class="muted" role="status"></p><div id="suList" class="stack"></div>
+</div></dialog>
+<dialog id="access" class="dialog small" aria-labelledby="acTitle"><form class="dialog-body stack" id="acForm">
+  <h2 class="big sub" id="acTitle">Biblioteki</h2>
+  <label class="line"><span>Wszystkie, także dodane później</span><input type="checkbox" id="acAll"></label>
+  <div id="acList" class="stack"></div>
+  <p id="acMsg" class="err" role="status"></p>
+  <div class="row"><button class="pill main" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
+</form></dialog>
 <dialog id="remove" class="dialog small" aria-labelledby="rmTitle"><div class="dialog-body stack">
   <h2 class="big sub" id="rmTitle">Usuń</h2><div id="rmBody" class="stack"></div>
   <p id="rmMsg" class="err" role="status"></p>
@@ -303,6 +326,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=659"></script>
+<script src="/assets/app.js?v=660"></script>
 </body>
 </html>

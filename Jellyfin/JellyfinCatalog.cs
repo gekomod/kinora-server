@@ -51,6 +51,16 @@ public sealed class Snapshot
     public List<Entry> Movies { get; } = [];
     public List<Entry> Series { get; } = [];
     public Dictionary<string, Entry> ById { get; } = [];
+    /// <summary>The same catalogue with only these libraries.</summary>
+    public Snapshot Only(HashSet<long> libraries)
+    {
+        var part = new Snapshot();
+        part.Libraries.AddRange(Libraries.Where(l => libraries.Contains(l.Id)));
+        part.Movies.AddRange(Movies.Where(e => libraries.Contains(e.Row.LibraryId)));
+        part.Series.AddRange(Series.Where(e => libraries.Contains(e.Row.LibraryId)));
+        foreach (var (id, e) in ById) if (libraries.Contains(e.Row.LibraryId)) part.ById[id] = e;
+        return part;
+    }
     public LibraryRow? Library(string? id) => id == null ? null : Libraries.FirstOrDefault(l => Ids.Library(l.Id) == id);
 }
 
@@ -244,7 +254,7 @@ public sealed class JellyfinCatalog(string connectionString)
     {
         var list = new List<(long, string)>();
         await using var c = await OpenAsync();
-        await using var r = await Command(c, "SELECT m.id,m.path FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE p.media_id IS NULL OR json_extract(p.data,'$.Container') IS NULL ORDER BY m.id LIMIT $l", ("$l", limit)).ExecuteReaderAsync();
+        await using var r = await Command(c, "SELECT m.id,m.path FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE m.kind='video' AND (p.media_id IS NULL OR json_extract(p.data,'$.Container') IS NULL) ORDER BY m.id LIMIT $l", ("$l", limit)).ExecuteReaderAsync();
         while (await r.ReadAsync()) list.Add((r.GetInt64(0), r.GetString(1)));
         return list;
     }

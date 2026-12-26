@@ -55,6 +55,17 @@ mv "$media.schowek"/* "$media/"; rmdir "$media.schowek"
 film="$(curl -fsS -H "Authorization: Bearer $token" "$url/api/v1/media" | json "['items'][0]['id']")"
 remove(){ curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer ${2-$token}" "$url/api/v1/admin/media/$film?disk=true"; }
 [ "$(remove x '')" = 401 ]; [ "$(remove x)" = 409 ]; [ "$(items)" = 2 ]
+# Dostęp do bibliotek: ograniczone konto nie widzi filmów, a stare API jest dla niego zamknięte. Kosz jest tylko dla administratora.
+[ "$(curl -s -o /dev/null -w '%{http_code}' $url/api/v1/media)" = 401 ]
+kid="$(post /api/v1/admin/users '{"username":"dziecko","displayName":"Dziecko","password":"haslo-dziecka-123"}' >/dev/null; curl -fsS -H "Authorization: Bearer $token" $url/api/v1/admin/users | python3 -c "import json,sys;print(next(u['id'] for u in json.load(sys.stdin)['users'] if u['username']=='dziecko'))")"
+kt="$(curl -fsS -X POST -H 'Content-Type: application/json' -H 'Authorization: MediaBrowser Client="Kinora", Device="TV", DeviceId="2", Version="1"' -d '{"Username":"dziecko","Pw":"haslo-dziecka-123"}' $url/Users/AuthenticateByName | json "['AccessToken']")"
+seen(){ curl -fsS -H "X-Emby-Token: $kt" "$url/Items?recursive=true&includeItemTypes=Movie" | json "['TotalRecordCount']"; }
+[ "$(seen)" = 2 ]
+curl -fsS -X PUT -H 'Content-Type: application/json' -H "Authorization: Bearer $token" -d '{"all":false,"libraries":[]}' "$url/api/v1/admin/users/$kid/libraries"; echo
+[ "$(seen)" = 0 ]
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $kt" $url/api/v1/media)" = 403 ]
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $kt" $url/api/v1/admin/media/trash)" = 401 ]
+curl -fsS -H "Authorization: Bearer $token" $url/api/v1/admin/media/trash | grep -q '"days":7'
 # Logowanie kodem: urządzenie dostaje dostęp dopiero po zgodzie w panelu.
 tv(){ curl -sS -X POST -H 'Content-Type: application/json' -H 'Authorization: MediaBrowser Client="Kinora", Device="TV", DeviceId="1", Version="1"' -d "$2" "$url$1"; }
 quick="$(tv /QuickConnect/Initiate '{}')"; secret="$(echo "$quick" | json "['Secret']")"; me="$(curl -fsS -H "Authorization: Bearer $token" $url/api/v1/admin/users | json "['users'][0]['id']")"

@@ -46,6 +46,7 @@ static class JellyfinApi
         var catalog = app.Services.GetRequiredService<JellyfinCatalog>();
         var transcoder = app.Services.GetRequiredService<Transcoder>();
         var quick = app.Services.GetRequiredService<QuickConnect>();
+        var online = app.Services.GetRequiredService<OpenSubtitles>();
         var http = app.Services.GetRequiredService<IHttpClientFactory>();
         var images = Path.Combine(dataDir, "cache", "images");
         var subtitles = Path.Combine(dataDir, "cache", "subtitles");
@@ -81,11 +82,15 @@ static class JellyfinApi
             return created;
         }
         async Task<object> Info() => new { ServerName = await db.GetSettingAsync("server_name") ?? "KINORA Server", Version = CompatibleVersion, ProductName = "KINORA Server", Id = await ServerId(), StartupWizardCompleted = await db.GetSettingAsync("setup_completed") == "true" };
-        async Task<object> UserDto(AuthUser u) => new
+        async Task<object> UserDto(AuthUser u)
         {
+            var limited = await identity.LibrariesOfAsync(u.UserId);
+            return new
+            {
             Name = u.DisplayName, ServerId = await ServerId(), Id = Ids.User(u.UserId), HasPassword = true, HasConfiguredPassword = true,
-            Policy = new { IsAdministrator = false, IsDisabled = false, EnableContentDownloading = true, EnableMediaPlayback = true, EnableAllFolders = true, EnableVideoPlaybackTranscoding = false, EnableAudioPlaybackTranscoding = false },
+            Policy = new { IsAdministrator = false, IsDisabled = false, EnableContentDownloading = true, EnableMediaPlayback = true, EnableContentDeletion = false, EnableAllFolders = limited == null, EnabledFolders = (limited ?? []).Select(Ids.Library), EnableVideoPlaybackTranscoding = false, EnableAudioPlaybackTranscoding = false },
         };
+        }
 
         // --- open to everyone, like in Jellyfin ---
         app.MapGet("/System/Info/Public", async () => Ok(await Info()));
@@ -168,10 +173,18 @@ static class JellyfinApi
         {
             if (await identity.AuthenticateAsync(Token(c.HttpContext)) is not { } user) return Results.Unauthorized();
             c.HttpContext.Items["user"] = user;
+            // Every address with an id is checked here, so nothing outside the allowed libraries can be opened, played or changed.
+            if (await identity.LibrariesOfAsync(user.UserId) is { } allowed)
+            {
+                var mine = (await catalog.GetAsync()).Only(allowed);
+                c.HttpContext.Items["catalog"] = mine;
+                if (c.HttpContext.GetRouteValue("id") is string id && !mine.ById.ContainsKey(Ids.Clean(id)) && mine.Library(Ids.Clean(id)) == null) return Results.NotFound();
+            }
             return await next(c);
         });
         static AuthUser User(HttpContext c) => (AuthUser)c.Items["user"]!;
-        async Task<View> Open(HttpContext c) => new(await catalog.GetAsync(), await catalog.StatesAsync(User(c).UserId));
+        async Task<Snapshot> Visible(HttpContext c) => c.Items["catalog"] as Snapshot ?? await catalog.GetAsync();
+        async Task<View> Open(HttpContext c) => new(await Visible(c), await catalog.StatesAsync(User(c).UserId));
 
         api.MapGet("/System/Info", async () => Ok(await Info()));
         api.MapGet("/Users/Me", async (HttpContext c) => { return Ok(await UserDto(User(c))); }); // the braces matter: without them this binds to RequestDelegate and the result is lost
@@ -276,7 +289,33 @@ static class JellyfinApi
                 .OrderByDescending(x => x.Common).ThenByDescending(x => x.Entry.Row.Rating ?? 0).Take(Limit(limit, 12)).Select(x => v.Item(x.Entry))]);
         });
         api.MapGet("/Items/{id}/LocalTrailers", () => Ok(Array.Empty<object>()));
-        api.MapGet("/Items/{id}/RemoteSearch/Subtitles/{language}", () => Ok(Array.Empty<object>()));
+        api.MapGet("/Items/{id}/RemoteSearch/Subtitles/{language}", async (string id, string language, CancellationToken cancel) =>
+        {
+            if (await FileOf(id) is not { } e || !await online.IsConfiguredAsync()) return Ok(Array.Empty<object>());
+            var two = language.ToLowerInvariant() switch { "pol" or "pl" => "pl", "ger" or "deu" or "de" => "de", _ => "en" };
+            try
+            {
+                return Ok((await online.SearchAsync(e, two, cancel)).Take(30).Select(s => new
+                {
+                    Id = $"{two}-{s.FileId}", s.Name, ProviderName = "OpenSubtitles", Format = "srt", ThreeLetterISOLanguageName = View.Three(two), DownloadCount = s.Downloads,
+                    IsHashMatch = s.HashMatch, s.HearingImpaired, MachineTranslated = s.Machine, Forced = false
+                }));
+            }
+            catch (SubtitleException x) { await events.WriteAsync("warning", "library", "Szukanie napisów nie powiodło się", x.Message); return Ok(Array.Empty<object>()); }
+        });
+        api.MapPost("/Items/{id}/RemoteSearch/Subtitles/{subtitle}", async (HttpContext c, string id, string subtitle, CancellationToken cancel) =>
+        {
+            var m = Regex.Match(subtitle, @"^(pl|en|de)-(\d{1,15})$");
+            if (!m.Success || await FileOf(id) is not { } e) return Results.NotFound();
+            try
+            {
+                var file = await online.DownloadAsync(e, long.Parse(m.Groups[2].Value), m.Groups[1].Value, cancel);
+                await db.MarkSubtitlesAsync(e.Row.Path);
+                await events.WriteAsync("information", "library", "Pobrano napisy", $"{User(c).Username}: {file}");
+                return Results.NoContent();
+            }
+            catch (SubtitleException x) { await events.WriteAsync("warning", "library", "Pobieranie napisów nie powiodło się", x.Message); return Results.StatusCode(StatusCodes.Status502BadGateway); }
+        });
         api.MapGet("/LiveTv/Channels", () => List([]));
         api.MapPost("/LiveStreams/Close", () => Results.NoContent());
         api.MapDelete("/Videos/ActiveEncodings", async (HttpContext c, string? playSessionId) => { await transcoder.CloseAsync(playSessionId, User(c).UserId); return Results.NoContent(); });
@@ -432,7 +471,7 @@ static class JellyfinApi
             var user = User(c).UserId;
             var header = Header(c);
             var key = user + "|" + (Field(header, "DeviceId") ?? Token(c));
-            if (!(await catalog.GetAsync()).ById.TryGetValue(Ids.Clean(r.ItemId), out var entry) || entry.Type is not ("Movie" or "Episode")) return Results.NoContent();
+            if (!(await Visible(c)).ById.TryGetValue(Ids.Clean(r.ItemId), out var entry) || entry.Type is not ("Movie" or "Episode")) return Results.NoContent();
             if (kind == "stop") await transcoder.CloseAsync(r.PlaySessionId, user); else transcoder.Touch(r.PlaySessionId, user); // a paused film asks for no segments
             var ticks = Math.Max(0, r.PositionTicks ?? 0);
             double seconds = ticks / (double)JellyfinCatalog.TicksPerSecond, length = (entry.Ticks ?? 0) / (double)JellyfinCatalog.TicksPerSecond;
@@ -605,6 +644,6 @@ static class JellyfinApi
         }
 
         /// <summary>The apps compare three-letter codes.</summary>
-        static string? Three(string? code) => code?.ToLowerInvariant() switch { "pl" => "pol", "en" => "eng", "de" or "deu" => "ger", "fr" or "fra" => "fre", "es" => "spa", "it" => "ita", "ja" => "jpn", "uk" => "ukr", "ru" => "rus", "pt" => "por", "nl" => "dut", var x => x };
+        public static string? Three(string? code) => code?.ToLowerInvariant() switch { "pl" => "pol", "en" => "eng", "de" or "deu" => "ger", "fr" or "fra" => "fre", "es" => "spa", "it" => "ita", "ja" => "jpn", "uk" => "ukr", "ru" => "rus", "pt" => "por", "nl" => "dut", var x => x };
     }
 }

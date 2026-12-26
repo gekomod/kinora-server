@@ -30,22 +30,23 @@ static class MediaAdmin
         });
 
         // What exactly would disappear; the panel shows it before asking.
-        app.MapGet("/api/v1/admin/media/{id:long}/removal", async (long id, JellyfinCatalog catalog) =>
+        app.MapGet("/api/v1/admin/media/{id:long}/removal", async (long id, JellyfinCatalog catalog, Trash trash) =>
         {
             catalog.Invalidate();
             var all = await catalog.GetAsync();
             if (Entries(all).FirstOrDefault(e => e.Row.Id == id) is not { } entry) return Results.NotFound(new { error = "Tego filmu nie ma już w bibliotece." });
             var copies = Groups(all).FirstOrDefault(g => g.Any(e => e.Row.Id == id))?.Where(e => e.Row.Id != id).Select(FileInfoOf).ToList() ?? [];
             var path = entry.Row.Path;
-            return Results.Ok(new { title = Name(entry), file = FileInfoOf(entry), exists = File.Exists(path), extra = Companions(path), copies, canDelete = CanWrite(Path.GetDirectoryName(path)!) });
+            return Results.Ok(new { title = Name(entry), file = FileInfoOf(entry), exists = File.Exists(path), extra = Companions(path), copies, canDelete = CanWrite(Path.GetDirectoryName(path)!), trashDays = await trash.DaysAsync() });
         });
 
-        app.MapDelete("/api/v1/admin/media/{id:long}", async (long id, bool? disk, JellyfinCatalog catalog, TrickplayService trickplay) =>
+        app.MapDelete("/api/v1/admin/media/{id:long}", async (long id, bool? disk, JellyfinCatalog catalog, TrickplayService trickplay, Trash trash) =>
         {
             catalog.Invalidate();
             var all = await catalog.GetAsync();
             if (Entries(all).FirstOrDefault(e => e.Row.Id == id) is not { } entry) return Results.NotFound(new { error = "Tego filmu nie ma już w bibliotece." });
             var path = entry.Row.Path;
+            var heir = Groups(all).FirstOrDefault(g => g.Any(e => e.Row.Id == id))?.FirstOrDefault(e => e.Row.Id != id)?.Row.Id;
             var left = new List<string>();
             if (disk == true)
             {
@@ -54,19 +55,29 @@ static class MediaAdmin
                 // A disconnected disk looks like a missing file; the entry has to survive that.
                 if (!File.Exists(path)) return Results.Conflict(new { error = "Nie widać tego pliku na dysku. Sprawdź, czy dysk jest podłączony. Niczego nie usunięto." });
                 var extra = Companions(path);
-                try { File.Delete(path); }
+                try
+                {
+                    if (await trash.DaysAsync() > 0) left = await trash.PutAsync(id, Name(entry), root, path, extra, entry.Row.Size, heir);
+                    else
+                    {
+                        File.Delete(path);
+                        foreach (var file in extra)
+                            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { left.Add(file); }
+                        Trash.RemoveEmpty(Path.GetDirectoryName(path)!, root);
+                    }
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     await events.WriteAsync("warning", "library", "Nie udało się usunąć pliku", $"{path}: {e.Message}");
                     return Results.Conflict(new { error = ReadOnlyHint });
                 }
-                foreach (var file in extra)
-                    try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { left.Add(file); }
-                var folder = Path.GetDirectoryName(path)!;
-                try { if (folder != root && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                if (await trash.DaysAsync() > 0)
+                {
+                    catalog.Invalidate();
+                    await events.WriteAsync("warning", "library", "Przeniesiono film do kosza", $"{Name(entry)}: {path}");
+                    return Results.Ok(new { status = "trashed", left });
+                }
             }
-            var heir = Groups(all).FirstOrDefault(g => g.Any(e => e.Row.Id == id))?.FirstOrDefault(e => e.Row.Id != id)?.Row.Id;
             await using (var c = await OpenAsync())
             await using (var tx = c.BeginTransaction())
             {
@@ -75,12 +86,13 @@ static class MediaAdmin
                 x.Parameters.AddWithValue("$i", id); x.Parameters.AddWithValue("$k", "m:" + id); x.Parameters.AddWithValue("$p", path); x.Parameters.AddWithValue("$h", heir is { } h ? "m:" + h : DBNull.Value);
                 x.CommandText = (heir != null ? "UPDATE OR IGNORE app_user_data SET item_key=$h WHERE item_key=$k;" : "") // the other copy remembers what was watched
                     + (disk == true ? "" : "INSERT OR IGNORE INTO hidden_paths(path,added_utc)VALUES($p,CURRENT_TIMESTAMP);")
-                    + "DELETE FROM app_user_data WHERE item_key=$k;DELETE FROM watch_history WHERE media_id=$i;DELETE FROM playback_sessions WHERE media_id=$i;DELETE FROM playback_progress WHERE media_id=$i;DELETE FROM media_probe WHERE media_id=$i;DELETE FROM media WHERE id=$i";
+                    + Trash.ForgetSql;
                 await x.ExecuteNonQueryAsync();
                 await tx.CommitAsync();
             }
             catalog.Invalidate();
             trickplay.DeleteCache(id);
+            if (disk == true) PlaybackFiles.ForgetDownloaded(path);
             await events.WriteAsync("warning", "library", disk == true ? "Usunięto film z dysku" : "Usunięto film z biblioteki", $"{Name(entry)}: {path}");
             return Results.Ok(new { status = disk == true ? "deleted" : "hidden", left });
         });
