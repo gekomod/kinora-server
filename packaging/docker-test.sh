@@ -10,7 +10,7 @@ docker run --rm --entrypoint ffmpeg "$image" -nostdin -loglevel error -f lavfi -
 # Trudny film: HEVC 10 bitów z HDR, dźwięk DTS i napisy w środku.
 mkdir "$media/Film Trudny (2021)"; printf '1\n00:00:01,000 --> 00:00:04,000\nZażółć gęślą jaźń\n\n' > "$media/n.srt"; chmod 644 "$media/n.srt"
 docker run --rm -v "$media:/m:ro" --entrypoint ffmpeg "$image" -nostdin -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=300 -i /m/n.srt -t 30 -map 0 -map 1 -map 2 \
-  -c:v libx265 -preset ultrafast -x265-params log-level=none -pix_fmt yuv420p10le -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -c:a dca -strict -2 -ar 48000 -ac 2 -c:s srt -f matroska - > "$media/Film Trudny (2021)/Film Trudny (2021).mkv"
+  -vf format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv -c:v libx265 -preset ultrafast -x265-params log-level=none:keyint=48:open-gop=0 -pix_fmt yuv420p10le -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -c:a dca -strict -2 -ar 48000 -ac 2 -c:s srt -f matroska - > "$media/Film Trudny (2021)/Film Trudny (2021).mkv"
 rm "$media/n.srt"
 wait_up(){ for _ in $(seq 30); do curl -fsS -m2 $url/health 2>/dev/null && { echo; return; }; sleep 1; done; echo "Serwer nie wstał"; exit 1; }
 wait_up

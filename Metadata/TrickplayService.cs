@@ -91,7 +91,7 @@ public sealed class TrickplayService : IDisposable
             var output = Path.Combine(dir, "%03d.jpg");
             foreach (var old in Directory.GetFiles(dir, "*.jpg")) File.Delete(old);
             var start = new ProcessStartInfo { FileName = ffmpeg, UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
-            foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "2", "-skip_frame", "nokey", "-readrate", "20", "-i", mediaPath, "-an", "-sn", "-filter_threads", "1", "-vf", "fps=1/10,scale=160:90:force_original_aspect_ratio=decrease,pad=160:90:(ow-iw)/2:(oh-ih)/2,tile=10x10", "-q:v", "4", "-vsync", "0", "-start_number", "0", output }) start.ArgumentList.Add(a);
+            foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "2", "-skip_frame", "nokey", "-readrate", "20", "-i", mediaPath, "-an", "-sn", "-filter_threads", "1", "-vf", "fps=1/10:start_time=0,scale=160:90:force_original_aspect_ratio=decrease:out_range=pc,pad=160:90:(ow-iw)/2:(oh-ih)/2,format=yuvj420p,tile=10x10", "-q:v", "4", "-fps_mode", "passthrough", "-start_number", "0", output }) start.ArgumentList.Add(a);
             using var process = new Process { StartInfo = start };
             if (!process.Start()) throw new InvalidOperationException("Nie udało się uruchomić FFmpeg.");
             _running = process;

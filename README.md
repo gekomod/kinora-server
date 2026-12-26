@@ -37,11 +37,13 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
-## KINORA Server 0.6.55 — przetwarzanie wideo
+## KINORA Server 0.6.56 — przetwarzanie wideo
 
 - Gdy telewizor lub Switch nie odtworzy pliku, serwer przerabia go w trakcie oglądania (HLS, H.264, AAC lub Dolby Digital, HDR na SDR). Jeśli problemem jest tylko dźwięk, obraz zostaje bez zmian. Działa przewijanie.
 - Zakładka „Kodeki”: włącznik, limit filmów naraz, najwyższa jakość i podgląd trwającego przetwarzania.
 - Kontener ma własny, najnowszy FFmpeg.
+- Miniatury: powstają także z filmów HDR, nie są przesunięte o 10 s i działają z FFmpeg 9.
+- LG: dźwięk Opus i Vorbis idzie przez serwer (potrzebna nowa wersja aplikacji Kinora).
 - Wydania na GitHubie z manifestem; panel zna ich adres bez wpisywania.
 
 ## KINORA Server 0.6.53 — Kodeki

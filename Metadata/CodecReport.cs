@@ -60,9 +60,9 @@ public static class CodecReport
             : (Verdict.Partial, $"Ścieżka {string.Join(", ", mute)} bez dźwięku, wybierz {string.Join(" lub ", rest)}");
     }
 
-    /// <summary>The TV app turns to the server when the picture fails and for DTS and TrueHD sound; other silent formats it does not recognise.</summary>
+    /// <summary>The TV app turns to the server when the picture fails and for DTS and TrueHD sound, on LG also for Opus and Vorbis; other silent formats it does not recognise.</summary>
     static bool AppAsks(string device, Verdict verdict, ProbeData probe) => probe.Streams.Any(s => s.Type == "Video") && (device == "switch" || verdict != Verdict.Silent
-        || probe.Streams.Where(s => s.Type == "Audio").Any(s => s.Codec is "dts" or "truehd" or "mlp"));
+        || probe.Streams.Where(s => s.Type == "Audio").Any(s => s.Codec is "dts" or "truehd" or "mlp" || device == "lg" && s.Codec is "opus" or "vorbis"));
 
     public static string Name(string codec) => codec switch
     {

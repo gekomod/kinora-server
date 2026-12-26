@@ -11,7 +11,7 @@ def call(method, path, body=None, bearer=None):
         return r.read()
 
 def streams(data):
-    out = subprocess.run(["docker", "exec", "-i", container, "ffprobe", "-v", "error", "-show_streams", "-of", "json", "-"], input=data, capture_output=True).stdout
+    out = subprocess.run(["docker", "exec", "-i", container, "ffprobe", "-v", "error", "-count_packets", "-show_streams", "-of", "json", "-"], input=data, capture_output=True).stdout
     return {s["codec_type"]: s for s in json.loads(out)["streams"]}
 
 def stream(item, codecs, segment, audio="aac,ac3", width=None):
@@ -39,7 +39,7 @@ for number in (0, 5):
     assert video["codec_name"] == "h264" and video["pix_fmt"] == "yuv420p" and video.get("color_transfer") == "bt709", video
     for offset, part in enumerate((first, second)):
         start = float(part["video"]["start_time"]) - 1.4
-        assert abs(start - (number + offset) * 4) < 0.3 and abs(float(part["video"]["duration"]) - 4) < 0.3, (number, offset, part["video"])
+        assert abs(start - (number + offset) * 4) < 0.3 and abs(int(part["video"]["nb_read_packets"]) - 96) <= 2, (number, offset, part["video"])
 # Mniejszy obraz i dźwięk stereo dla Switcha.
 first, _ = stream(film, "h264", 0, "aac", 320)
 assert first["video"]["width"] == 320 and first["audio"]["codec_name"] == "aac", first
