@@ -1,0 +1,21 @@
+[Unit]
+Description=KINORA Media Server
+After=network.target
+
+[Service]
+Type=simple
+User=kinora
+Group=kinora
+WorkingDirectory=/var/lib/kinora
+Environment=KINORA_LISTEN=http://0.0.0.0:8787
+Environment=KINORA_DATA_DIR=/var/lib/kinora
+EnvironmentFile=-/etc/kinora/kinora.env
+ExecStart=/opt/kinora/kinora-server
+Restart=on-failure
+RestartSec=3
+PrivateTmp=true
+ReadWritePaths=/var/lib/kinora /mnt/kinora
+# Keep the host mount namespace: SMB/NFS mounts must remain visible after service restart.
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Root-owned, narrowly scoped helper. Never evaluates user-provided strings.
+fail(){ echo "$1" >&2; exit 1; }
+cmd="${1:-}"
+valid_name(){ [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{1,30}$ ]]; }
+case "$cmd" in
+ mount-smb)
+  [[ $# -eq 4 ]] || fail "Nieprawidłowa liczba argumentów SMB."
+  source="$2"; target="$3"; user="$4"
+  [[ "$source" =~ ^//[a-zA-Z0-9._:-]+/[a-zA-Z0-9._$-]+$ ]] || fail "Nieprawidłowy adres udziału SMB."
+  valid_name "${target##*/}" || fail "Nieprawidłowa nazwa punktu montowania."
+  [[ "$target" == "/mnt/kinora/${target##*/}" ]] || fail "Niedozwolony punkt montowania."
+  [[ "$user" =~ ^[a-zA-Z0-9._@\\-]+$ ]] || fail "Nieprawidłowy login SMB."
+  IFS= read -r -s password || true
+  [[ -n "$password" ]] || fail "Hasło SMB jest wymagane."
+  install -d -m 0755 "$target"
+  cred="$(mktemp /run/kinora-smb.XXXXXX)"; chmod 600 "$cred"
+  trap 'rm -f "$cred"' EXIT
+  printf 'username=%s\npassword=%s\n' "$user" "$password" > "$cred"
+  unset password
+  mount -t cifs "$source" "$target" -o "credentials=$cred,iocharset=utf8,vers=3.0,uid=kinora,gid=kinora,file_mode=0660,dir_mode=0770,noserverino"
+  ;;
+ mount-nfs)
+  [[ $# -eq 3 ]] || fail "Nieprawidłowa liczba argumentów NFS."
+  source="$2"; target="$3"
+  [[ "$source" =~ ^[a-zA-Z0-9._:-]+:/[a-zA-Z0-9_./-]+$ ]] || fail "Nieprawidłowy eksport NFS."
+  valid_name "${target##*/}" || fail "Nieprawidłowa nazwa punktu montowania."
+  [[ "$target" == "/mnt/kinora/${target##*/}" ]] || fail "Niedozwolony punkt montowania."
+  install -d -m 0755 "$target"
+  mount -t nfs -o rw,hard,timeo=600,retrans=2 "$source" "$target"
+  ;;
+ unmount)
+  [[ $# -eq 2 ]] || fail "Nieprawidłowa liczba argumentów odmontowania."
+  target="$2"; valid_name "${target##*/}" || fail "Nieprawidłowa nazwa punktu montowania."
+  [[ "$target" == "/mnt/kinora/${target##*/}" ]] || fail "Niedozwolony punkt montowania."
+  umount "$target"
+  ;;
+ *) fail "Nieobsługiwana operacja.";;
+esac

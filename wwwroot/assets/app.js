@@ -1,0 +1,491 @@
+'use strict';
+/* KINORA admin panel. Every figure on screen comes from the server API. */
+const $ = (s, root = document) => root.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('pl-PL');
+const TOKEN = 'kinora_admin_token';
+const token = () => sessionStorage.getItem(TOKEN);
+let me = null, view = 'dash';
+
+/* ---------- formatting ---------- */
+function bytes(n) { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; let i = 0, v = Number(n) || 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return v.toLocaleString('pl-PL', { maximumFractionDigits: v < 10 && i ? 1 : 0 }) + ' ' + u[i]; }
+function duration(sec) { sec = Math.max(0, Number(sec) || 0); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} ${d === 1 ? 'dzień' : 'dni'} ${h} h` : h ? `${h} h ${m} min` : `${m} min`; }
+/* SQLite CURRENT_TIMESTAMP is UTC without a zone marker. */
+function date(v) { if (!v) return null; const s = String(v); const d = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(s) ? s.replace(' ', 'T') + 'Z' : s); return isNaN(d) ? null : d; }
+function when(v) {
+  const d = date(v); if (!d) return 'nigdy';
+  const mins = (Date.now() - d) / 60000, time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  if (mins >= -1 && mins < 2) return 'przed chwilą';
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(new Date()) - day(d)) / 86400000);
+  return diff === 0 ? 'dziś ' + time : diff === 1 ? 'wczoraj ' + time : d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + time;
+}
+function plural(n, one, few, many) { const a = Math.abs(n) % 100, b = a % 10; return `${num(n)} ${n === 1 ? one : b >= 2 && b <= 4 && (a < 12 || a > 14) ? few : many}`; }
+const items = n => plural(n, 'pozycja', 'pozycje', 'pozycji');
+const episode = m => m.seasonNumber != null && m.episodeNumber != null ? `S${String(m.seasonNumber).padStart(2, '0')}E${String(m.episodeNumber).padStart(2, '0')}` : '';
+const empty = t => `<p class="empty">${esc(t)}</p>`;
+const icon = (d, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+
+/* ---------- API ---------- */
+async function api(url, opts = {}) {
+  const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(token() ? { Authorization: 'Bearer ' + token() } : {}) };
+  let r;
+  try { r = await fetch('/api/v1' + url, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
+  catch { throw Error('Brak połączenia z serwerem.'); }
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && me) { me = null; sessionStorage.removeItem(TOKEN); showLogin('Sesja wygasła. Zaloguj się ponownie.'); }
+  if (!r.ok) throw Error(data.error || data.detail || data.message || (r.status === 401 ? 'Wymagane logowanie.' : 'Błąd serwera (' + r.status + ').'));
+  return data;
+}
+const post = (url, body) => api(url, { method: 'POST', body });
+const del = url => api(url, { method: 'DELETE' });
+
+/* ---------- messages ---------- */
+let noticeTimer;
+function notice(text, bad = false) {
+  const n = $('#notice'); n.textContent = text; n.classList.toggle('bad', bad); n.hidden = !text;
+  clearTimeout(noticeTimer); if (text && !bad) noticeTimer = setTimeout(() => { n.hidden = true; }, 7000);
+}
+let askDone = null;
+function ask(text, yes) {
+  askDone?.(false);
+  const back = document.activeElement;
+  $('#askText').textContent = text; $('#askYes').textContent = yes; $('#ask').hidden = false; $('#askNo').focus();
+  return new Promise(res => { askDone = v => { askDone = null; $('#ask').hidden = true; back?.focus?.({ preventScroll: true }); res(v); }; });
+}
+$('#askYes').onclick = () => askDone?.(true);
+$('#askNo').onclick = () => askDone?.(false);
+$('#ask').onkeydown = e => { if (e.key === 'Escape') askDone?.(false); };
+
+/* Runs an action from a button: blocks double clicks and reports the result. */
+async function run(btn, fn, okText) {
+  if (btn) btn.disabled = true;
+  try { const r = await fn(); if (okText) notice(typeof okText === 'function' ? okText(r) : okText); return r; }
+  catch (e) { notice(e.message, true); }
+  finally { if (btn) btn.disabled = false; }
+}
+/* Delegated clicks: <button data-act="name" data-id="…"> inside a container. */
+function actions(sel, map) { $(sel).addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) map[b.dataset.act]?.(b.dataset, b); }); }
+
+/* Segmented choice made of pills. */
+function choices(sel, options, value, onPick) {
+  const host = $(sel);
+  const api = { get value() { return value; }, set value(v) { value = v; draw(); }, labels(o) { options = o; draw(); } };
+  function draw() { host.innerHTML = options.map(([v, l]) => `<button type="button" class="pill" data-v="${esc(v)}" aria-pressed="${v === value}">${esc(l)}</button>`).join(''); }
+  host.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; value = b.dataset.v; draw(); $(`[data-v="${CSS.escape(value)}"]`, host)?.focus(); onPick?.(value); });
+  draw(); return api;
+}
+function pager(sel, page, total, go) {
+  const h = $(sel); if (total <= 1) { h.innerHTML = ''; return; }
+  h.innerHTML = `<button class="pill" ${page <= 1 ? 'disabled' : ''}>Poprzednia</button><span>${num(page)} z ${num(total)}</span><button class="pill" ${page >= total ? 'disabled' : ''}>Następna</button>`;
+  const [p, n] = h.querySelectorAll('button'); const move = to => { go(to); scrollTo({ top: 0 }); };
+  p.onclick = () => move(page - 1); n.onclick = () => move(page + 1);
+}
+
+/* ---------- navigation ---------- */
+const ICON = {
+  dash: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+  users: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', devices: 'M3 5h18v12H3zM8 21h8', monitor: 'M3 13h4l3-8 4 14 3-6h4',
+  libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8',
+  tasks: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', keys: 'M8 15a4 4 0 1 1 3-7l10 0v4h-3v3h-3v-3h-4a4 4 0 0 1-3 3z', updates: 'M12 20V9M7 13l5-5 5 5M5 4h14',
+  log: 'M5 6h14M5 12h14M5 18h9', settings: 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h4c2 0 2-3 2-3 0-5-4-9-9-9zM7 11h1M10 7h1M15 7h1',
+  scan: 'M20 12a8 8 0 1 1-3-6M20 3v5h-5', backup: 'M12 4v11M7 11l5 5 5-5M5 20h14', power: 'M12 3v8M7 6a8 8 0 1 0 10 0', folder: 'M3 6h7l2 3h9v10H3z'
+};
+const TITLE = { dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', tasks: 'Zadania', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
+const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick']], ['SYSTEM', ['tasks', 'keys', 'updates', 'log', 'settings']]];
+$('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
+const LOAD = {};
+function openView() {
+  if (!me) return;
+  const name = location.hash.slice(1); const changed = view !== name; view = TITLE[name] ? name : 'dash';
+  document.querySelectorAll('.page').forEach(p => { p.hidden = p.id !== view; });
+  document.querySelectorAll('#rail a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + view ? 'page' : 'false'));
+  document.title = TITLE[view] + ' – Kinora';
+  $('#rail').classList.remove('open'); $('#railToggle').setAttribute('aria-expanded', 'false');
+  if (changed) { notice(''); askDone?.(false); scrollTo({ top: 0 }); }
+  load();
+}
+async function load(quiet) { if (!me) return; try { await LOAD[view]?.(); } catch (e) { if (!quiet && me) notice(e.message, true); } }
+addEventListener('hashchange', openView);
+$('#railToggle').onclick = e => e.currentTarget.setAttribute('aria-expanded', String($('#rail').classList.toggle('open')));
+document.addEventListener('click', e => { const a = $('.account'); if (a.open && !a.contains(e.target)) a.open = false; if (e.target.matches('[data-close]')) e.target.closest('dialog').close(); else if (e.target.matches('dialog')) e.target.close(); });
+/* Live pages refresh themselves while visible. */
+setInterval(() => { if (me && !document.hidden && ['dash', 'monitor', 'tasks', 'libs', 'trick'].includes(view)) load(true); }, 5000);
+
+/* ---------- access ---------- */
+function showLogin(info) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#app').hidden = true; $('#setup').hidden = true; $('#gate').hidden = false; if (info) $('#gateInfo').textContent = info; $('#gateUser').focus(); }
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault(); const b = $('#loginForm button'); b.disabled = true; $('#gateError').textContent = '';
+  try {
+    const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('#gateUser').value.trim(), password: $('#gatePass').value }) }).catch(() => { throw Error('Brak połączenia z serwerem.'); });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(r.status === 401 ? 'Nieprawidłowy login lub hasło.' : d.error || 'Logowanie nie powiodło się.');
+    if (d.user?.role !== 'admin') throw Error('To konto nie ma uprawnień administratora.');
+    sessionStorage.setItem(TOKEN, d.accessToken); $('#gatePass').value = ''; await start();
+  } catch (x) { $('#gateError').textContent = x.message; } finally { b.disabled = false; }
+};
+$('#logout').onclick = async () => { try { await post('/auth/logout'); } catch { } me = null; sessionStorage.removeItem(TOKEN); showLogin('Wylogowano.'); };
+async function start() {
+  const setup = await fetch('/api/v1/setup/status').then(r => r.json()).catch(() => null);
+  if (setup && !setup.completed) { $('#setup').hidden = false; setupInit(setup); return; }
+  if (!token()) return showLogin();
+  try { me = await api('/admin/me'); } catch { sessionStorage.removeItem(TOKEN); return showLogin(); }
+  $('#gate').hidden = true; $('#setup').hidden = true; $('#app').hidden = false;
+  $('#avatar').textContent = (me.displayName || me.username).charAt(0).toUpperCase(); $('#accountName').textContent = me.displayName || me.username;
+  openView(); status();
+}
+async function status() {
+  if (!me) return; const o = $('#online');
+  try { const r = await fetch('/api/v1/server/status'); if (!r.ok) throw 0; const s = await r.json(); o.textContent = `● ${s.name} działa`; o.classList.remove('off'); document.documentElement.classList.toggle('in-container', !!s.container); return s; }
+  catch { o.textContent = '● Brak połączenia'; o.classList.add('off'); }
+}
+setInterval(status, 15000);
+
+/* ---------- dashboard ---------- */
+let heroIndex = 0, live = [];
+const QUICK = [['Skanuj', 'scan', b => scanAll(b)], ['Metadane', 'fix', () => { location.hash = 'fix'; }], ['Miniatury', 'trick', () => { location.hash = 'trick'; }], ['Kopia', 'backup', b => makeBackup(b)], ['Ustawienia', 'general', () => { location.hash = 'general'; }], ['Restart', 'power', () => power('restart')]];
+$('#quick').innerHTML = QUICK.map(([l, i]) => `<button>${icon(ICON[i], 26)}<span>${l}</span></button>`).join('');
+$('#quick').querySelectorAll('button').forEach((b, i) => { b.onclick = () => QUICK[i][2](b); });
+const percent = s => s.durationSeconds > 0 ? Math.min(100, Math.round(s.positionSeconds / s.durationSeconds * 100)) : 0;
+const mode = s => ({ direct: 'Oryginał', directplay: 'Oryginał', 'direct play': 'Oryginał', transcode: 'Transkodowanie' }[String(s.transcodeMode || '').toLowerCase()] || s.transcodeMode || 'Oryginał');
+const setHtml = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
+function drawHero() {
+  const s = live.length ? live[heroIndex % live.length] : null;
+  const title = s ? s.title : 'Cisza na sali';
+  const body = s
+    ? `<span class="tag">TERAZ ODTWARZANE</span><h1 class="big ${title.length > 18 ? 'long' : ''}">${esc(title)}</h1><p>${esc(s.username)} · ${esc(s.deviceName)} · obejrzano ${percent(s)}%</p><div class="chips">${[s.videoCodec, mode(s), s.audioCodec].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="row"><button class="pill main" data-act="stop" data-id="${esc(s.id)}">■ Zakończ sesję</button><button class="pill" data-act="details" data-id="${s.mediaId}">Szczegóły</button>${live.length > 1 ? '<button class="pill" data-act="next" aria-label="Następna sesja">›</button>' : ''}</div>`
+    : `<h1 class="big">${title}</h1><p>Nikt teraz niczego nie ogląda.</p><div class="row"><a class="pill main" href="#media">Przeglądaj multimedia</a><a class="pill" href="#users">Historia oglądania</a></div>`;
+  setHtml($('#hero'), `<img src="${esc(s?.backdrop || '/assets/panel-hero.jpg')}" alt="" class="${s?.backdrop ? 'wide' : ''}"><div class="shade"></div><svg class="wave" width="100%" height="130" viewBox="0 0 1200 130" preserveAspectRatio="none" aria-hidden="true"><path d="M0 45C220 140 520 120 760 95S1080 60 1200 15" fill="none" stroke="var(--a)" stroke-width="14" opacity=".25"/><path d="M0 45C220 140 520 120 760 95S1080 60 1200 15" fill="none" stroke="var(--l)" stroke-width="2.5"/></svg><div class="hero-body">${body}</div>`);
+}
+actions('#hero', {
+  next: () => { heroIndex++; drawHero(); }, details: d => openDetails(d.id),
+  stop: async (d, b) => { if (await ask('Zakończyć tę sesję odtwarzania na serwerze?', 'Zakończ sesję')) { await run(b, () => post(`/admin/sessions/${d.id}/stop`), 'Sesja zakończona.'); load(true); } }
+});
+/* Drop pseudo file systems and bind mounts of the same volume. */
+function realDisks(list) { const seen = new Set(); return (list || []).filter(d => { const m = d.mount.replace(/(.)\/$/, '$1'); if (d.totalBytes < 1e9 || /^\/(proc|sys|dev|run|boot|snap|tmp)(\/|$)|docker|containerd/.test(m)) return false; const k = d.totalBytes + ':' + d.freeBytes; if (seen.has(k)) return false; seen.add(k); return true; }); }
+function scanCards(scans) { return scans.map(j => `<div class="card pad stack"><div class="row between"><strong>Skanowanie: ${esc(j.libraryName)}</strong><span class="accent">${num(j.found)} plików · metadane ${num(j.metadataFound)}</span></div><div class="bar busy"><i></i></div><code class="muted">${esc(j.currentPath || 'Czeka na rozpoczęcie')}</code></div>`).join(''); }
+LOAD.dash = async () => {
+  $('#fAddr').textContent = location.origin;
+  const [st, act, met, sc, rec] = await Promise.all([api('/server/status'), api('/admin/activity/live'), api('/admin/system/metrics'), api('/scans/active'), api('/media?page=1&pageSize=60&sort=recent&type=all')]);
+  $('#fName').textContent = `${st.name} · ${st.version}`; $('#fMedia').textContent = items(st.mediaItems); $('#fUp').textContent = duration(met.uptimeSeconds);
+  const d = realDisks(met.disks), total = d.reduce((a, x) => a + x.totalBytes, 0), used = d.reduce((a, x) => a + x.usedBytes, 0); $('#fDisk').textContent = `${bytes(used)} z ${bytes(total)}`;
+  live = act.sessions || []; drawHero(); setHtml($('#dashScans'), scanCards(sc.scans || []));
+  setHtml($('#sessions'), live.map(s => `<div class="session">${s.backdrop || s.poster ? `<img src="${esc(s.backdrop || s.poster)}" alt="">` : ''}<div><strong>${esc(s.title)}</strong><span class="small">${esc(s.username)} · ${esc(s.deviceName)} · ${s.state === 'paused' ? 'Pauza' : esc(mode(s))}</span><div class="bar" role="img" aria-label="Obejrzano ${percent(s)} procent"><i style="width:${percent(s)}%"></i></div></div></div>`).join('') || '<p class="card empty">Nikt teraz niczego nie ogląda.</p>');
+  const seen = new Set(), list = (rec.items || []).filter(m => { const k = m.mediaType === 'movie' ? 'm' + m.id : 's' + m.title; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 14);
+  setHtml($('#recent'), list.map(m => posterCard(m, false)).join('') || '<p class="card empty">Dodaj bibliotekę i uruchom skanowanie, a nowe tytuły pojawią się tutaj.</p>');
+};
+$('#recent').onclick = e => { const b = e.target.closest('[data-media]'); if (b) openDetails(b.dataset.media); };
+async function scanAll(btn) {
+  await run(btn, () => post('/libraries/scan-all'), r => r.started ? `Rozpoczęto skanowanie: ${plural(r.started, 'biblioteka', 'biblioteki', 'bibliotek')}.` : 'Nie ma czego skanować. Dodaj bibliotekę z folderem.');
+  load(true);
+}
+$('#scanAll').onclick = e => scanAll(e.currentTarget);
+async function power(action) {
+  const n = live.length, playing = n ? ` Przerwie to trwające odtwarzanie (${n}).` : '';
+  const ok = action === 'restart' ? await ask(`Uruchomić serwer ponownie?${playing}`, 'Uruchom ponownie') : await ask(`Po wyłączeniu nie włączysz serwera z panelu.${playing} Kontynuować?`, 'Wyłącz');
+  if (!ok) return;
+  if (!await run(null, () => post('/admin/server/' + action))) return;
+  if (action === 'shutdown') { notice('Serwer się wyłącza. Uruchom go ponownie z terminala.'); return; }
+  notice('Serwer uruchamia się ponownie…');
+  await new Promise(r => setTimeout(r, 2500));
+  for (let i = 0; i < 30; i++) { try { if ((await fetch('/health', { cache: 'no-store' })).ok) { notice('Serwer znów działa.'); status(); load(true); return; } } catch { } await new Promise(r => setTimeout(r, 1000)); }
+  notice('Serwer nie odpowiedział w ciągu 30 sekund. Sprawdź go w terminalu.', true);
+}
+$('#shutdown').onclick = () => power('shutdown');
+
+/* ---------- general ---------- */
+const lang = choices('#gLang', [['pl-PL', 'Polski'], ['en-US', 'English'], ['de-DE', 'Deutsch'], ['cs-CZ', 'Čeština']], 'pl-PL');
+LOAD.general = async () => {
+  const s = await api('/settings'); $('#gName').value = s.serverName; $('#gVersion').textContent = s.version; $('#gData').textContent = s.dataDirectory; $('#gListen').textContent = s.listen; lang.value = s.metadataLanguage;
+  $('#gTmdbState').textContent = s.tmdbApiKeyConfigured ? 'Klucz jest zapisany.' : 'Brak klucza. Bez niego nie pobierzesz plakatów ani opisów.';
+};
+$('#generalForm').onsubmit = async e => {
+  e.preventDefault(); const key = $('#gTmdb').value.trim();
+  if (await run(e.submitter, () => api('/settings', { method: 'PUT', body: { serverName: $('#gName').value, metadataLanguage: lang.value, tmdbApiKey: key || null } }), 'Zapisano ustawienia.')) { $('#gTmdb').value = ''; load(); status(); }
+};
+$('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/test'), 'Połączenie z TMDB działa.');
+
+/* ---------- users ---------- */
+const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null;
+LOAD.users = async () => {
+  const [u] = await Promise.all([api('/admin/users'), loadHistory()]);
+  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong><div class="row"><button class="pill" data-act="hist" data-id="${x.id}" data-name="${esc(x.displayName)}">Historia</button>${x.id === me.userId ? '' : `<button class="pill" data-act="toggle" data-id="${x.id}" data-on="${x.enabled ? '' : '1'}">${x.enabled ? 'Zablokuj' : 'Odblokuj'}</button>`}</div></div>`).join('');
+};
+async function loadHistory() {
+  const h = await api('/admin/activity/history?limit=100' + (histUser ? '&userId=' + histUser.id : ''));
+  $('#histTitle').textContent = histUser ? 'Oglądane: ' + histUser.name : 'Ostatnio oglądane'; $('#histAll').hidden = !histUser;
+  $('#history').innerHTML = h.items.map(x => `<tr><th scope="row">${esc(x.title)}${x.year ? ` (${x.year})` : ''}</th><td>${esc(x.username)}</td><td>${esc(x.deviceName)}</td><td>${esc(when(x.endedUtc))}</td><td>${x.completed ? 'Do końca' : x.durationSeconds ? Math.min(100, Math.round(x.watchedSeconds / x.durationSeconds * 100)) + '%' : Math.round(x.watchedSeconds / 60) + ' min'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Historia jest pusta. Wypełnią ją aplikacje, które zgłaszają odtwarzanie.</td></tr>';
+}
+actions('#userCards', {
+  hist: d => { histUser = { id: d.id, name: d.name }; run(null, loadHistory); $('#histTitle').scrollIntoView({ block: 'center' }); },
+  toggle: async (d, b) => { await run(b, () => api(`/admin/users/${d.id}/enabled`, { method: 'PUT', body: { enabled: !!d.on } }), d.on ? 'Konto odblokowane.' : 'Konto zablokowane.'); load(true); }
+});
+$('#histAll').onclick = () => { histUser = null; run(null, loadHistory); };
+$('#userForm').onsubmit = async e => { e.preventDefault(); const name = $('#uDisplay').value.trim(); if (await run(e.submitter, () => post('/admin/users', { username: $('#uName').value.trim(), displayName: name, password: $('#uPass').value }), `Dodano profil ${name}.`)) { e.target.reset(); load(true); } };
+
+/* ---------- devices ---------- */
+function agent(label) {
+  const [ip, ua = ''] = label.split(' · '); if (!ua) return [ip, 'Nieznana aplikacja'];
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ua.split(/[ (]/)[0];
+  const os = /Tizen/.test(ua) ? 'Samsung TV' : /Web0S|webOS/i.test(ua) ? 'LG TV' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return [ip, os ? `${br} · ${os}` : br];
+}
+LOAD.devices = async () => {
+  const d = await api('/admin/devices');
+  $('#logins').innerHTML = d.logins.map(x => { const [ip, app] = agent(x.label); return `<tr><th scope="row">${esc(app)}</th><td>${esc(ip)}</td><td>${esc(x.displayName)}</td><td>${esc(when(x.createdUtc))}</td><td>${x.current ? '<span class="accent">To urządzenie</span>' : `<button class="pill" data-act="out" data-id="${x.id}">Wyloguj</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Nikt nie jest zalogowany.</td></tr>';
+  $('#players').innerHTML = d.players.map(x => `<tr><th scope="row">${esc(x.deviceName)}</th><td>${esc([x.clientName || x.platform, x.appVersion].filter(Boolean).join(' '))}</td><td>${esc(x.user)}</td><td>${esc(when(x.lastSeenUtc))}</td><td>${num(x.sessions)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Żadna aplikacja nie zgłosiła jeszcze odtwarzania.</td></tr>';
+};
+actions('#logins', { out: async (d, b) => { await run(b, () => del('/admin/devices/' + d.id), 'Urządzenie wylogowane.'); load(true); } });
+
+/* ---------- monitoring ---------- */
+const range = choices('#mRange', [['24', '24 godziny'], ['168', '7 dni']], '24', () => run(null, loadChart)); let chartAt = 0;
+LOAD.monitor = async () => {
+  const m = await api('/admin/system/metrics'), mem = m.memory, t = m.temperature?.celsius;
+  const meter = (n, v, p, sub) => `<div class="card meter"><span class="muted">${n}</span><strong>${v}</strong><div class="bar ${p >= 85 ? 'hot' : ''}"><i style="width:${Math.min(100, p)}%"></i></div><span class="muted small">${sub}</span></div>`;
+  $('#meters').innerHTML = meter('Procesor', m.cpuPercent.toLocaleString('pl-PL') + '%', m.cpuPercent, 'Średnie obciążenie ' + m.loadAverage.map(esc).join(' · ')) + meter('Pamięć', mem.usedPercent.toLocaleString('pl-PL') + '%', mem.usedPercent, `${bytes(mem.usedBytes)} z ${bytes(mem.totalBytes)}`) + (t == null ? '' : meter('Temperatura', t.toLocaleString('pl-PL') + ' °C', t, 'Najcieplejszy czujnik')) + meter('Proces Kinory', bytes(m.process.workingSetBytes), mem.totalBytes ? m.process.workingSetBytes / mem.totalBytes * 100 : 0, `PID ${m.process.pid} · ${esc(m.runtime.framework)}`);
+  $('#mTime').textContent = `Host działa ${duration(m.uptimeSeconds)}`;
+  $('#disks').innerHTML = realDisks(m.disks).map(d => `<div class="card meter"><div class="row between"><code>${esc(d.mount)}</code><b>${d.usedPercent.toLocaleString('pl-PL')}%</b></div><div class="bar ${d.usedPercent >= 85 ? 'hot' : ''}"><i style="width:${d.usedPercent}%"></i></div><span class="muted small">${bytes(d.freeBytes)} wolne z ${bytes(d.totalBytes)}</span></div>`).join('') || empty('Nie wykryto dysków.');
+  $('#ffmpeg').innerHTML = m.ffmpegProcesses.map(p => `<div class="entry"><span class="txt"><b>${esc(p.name)}</b> · PID ${p.id}</span><span class="muted">${bytes(p.memoryBytes)} · ${p.cpuTimeSeconds ?? 0} s procesora</span></div>`).join('') || empty('Żaden proces teraz nie działa.');
+  if (Date.now() - chartAt > 60000) await loadChart();
+};
+let samples = [];
+async function loadChart() {
+  chartAt = Date.now();
+  const [h, a] = await Promise.all([api('/admin/system/history?hours=' + range.value), api('/admin/system/alerts?limit=30')]); samples = h.items; drawChart();
+  $('#alerts').innerHTML = a.items.map(x => `<div class="entry"><span class="when">${esc(when(x.createdUtc))}</span><span class="lvl ${x.level === 'critical' ? 'err' : 'warn'}">${x.level === 'critical' ? 'Krytyczny' : 'Ostrzeżenie'}</span><span class="txt">${esc(x.title)} · ${esc(x.detail)}</span></div>`).join('') || empty('Brak aktywnych alertów.');
+}
+function drawChart() {
+  const c = $('#chart'), w = c.clientWidth, h = c.clientHeight, q = devicePixelRatio || 1; if (!w) return;
+  c.width = w * q; c.height = h * q; const g = c.getContext('2d'), css = getComputedStyle(document.documentElement); g.scale(q, q); g.font = '12px Figtree'; g.textAlign = 'right';
+  const L = 40, y = v => h - 8 - v / 100 * (h - 20);
+  [0, 50, 100].forEach(v => { g.strokeStyle = css.getPropertyValue('--line'); g.beginPath(); g.moveTo(L, y(v)); g.lineTo(w, y(v)); g.stroke(); g.fillStyle = css.getPropertyValue('--muted'); g.fillText(v + '%', L - 8, y(v) + 4); });
+  if (samples.length < 2) { $('#chartInfo').textContent = 'Wykres pojawi się po zebraniu kilku próbek. Serwer zapisuje je co 5 minut.'; return; }
+  const t0 = +new Date(samples[0].capturedUtc), t1 = +new Date(samples.at(-1).capturedUtc), x = s => L + (w - L) * (new Date(s.capturedUtc) - t0) / Math.max(1, t1 - t0);
+  [['ramPercent', '--warn'], ['cpuPercent', '--l']].forEach(([k, col]) => { g.strokeStyle = css.getPropertyValue(col); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); samples.forEach((s, i) => { const gap = i && new Date(s.capturedUtc) - new Date(samples[i - 1].capturedUtc) > 15 * 60000; g[i && !gap ? 'lineTo' : 'moveTo'](x(s), y(Math.min(100, s[k]))); }); g.stroke(); const e = samples.at(-1); g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(Math.min(w - 4, x(e)), y(Math.min(100, e[k])), 3.5, 0, 7); g.fill(); });
+  $('#chartInfo').textContent = `Od ${when(samples[0].capturedUtc)} do ${when(samples.at(-1).capturedUtc)} · ${plural(samples.length, 'próbka', 'próbki', 'próbek')}`;
+}
+addEventListener('resize', () => { if (view === 'monitor') drawChart(); });
+async function diagnose(btn) {
+  const d = await run(btn, () => api('/admin/system/diagnostics')); if (!d) return null; const L = { ok: ['Poprawnie', 'accent'], warning: ['Ostrzeżenie', 'warn'], error: ['Błąd', 'err'] };
+  $('#diag').innerHTML = d.checks.map(c => `<div class="entry"><span class="lvl ${L[c.status][1]}">${L[c.status][0]}</span><span class="txt">${esc(c.label)}<small>${esc(c.detail)}</small></span></div>`).join(''); return d;
+}
+$('#diagRun').onclick = e => diagnose(e.currentTarget);
+
+/* ---------- libraries ---------- */
+const TYPES = [['movies', 'Filmy'], ['series', 'Seriale'], ['music', 'Muzyka'], ['photos', 'Zdjęcia'], ['mixed', 'Mieszana']], typeName = t => (TYPES.find(x => x[0] === t) || [0, t])[1];
+const libType = choices('#libType', TYPES.filter(t => ['movies', 'series', 'mixed'].includes(t[0])), 'movies');
+const proto = choices('#mProto', [['smb', 'SMB / CIFS'], ['nfs', 'NFS']], 'smb', v => { document.querySelectorAll('.smb').forEach(x => { x.hidden = v !== 'smb'; }); $('#mShareLabel').textContent = v === 'smb' ? 'Nazwa udziału' : 'Ścieżka eksportu'; $('#mShare').placeholder = v === 'smb' ? 'Filmy' : '/volume1/Filmy'; });
+let mountsAt = 0;
+LOAD.libs = async () => {
+  const [l, s] = await Promise.all([api('/libraries'), api('/scans/active')]); const busy = new Map(s.scans.map(j => [j.libraryId, j]));
+  setHtml($('#libCards'), l.libraries.map(x => { const j = busy.get(x.id); return `<div class="card lib"><img class="lib-art" src="${esc(x.cover || '/assets/panel-hero.jpg')}" alt=""><div class="lib-body"><h2 class="big sub">${esc(x.name)}</h2><div>${esc(typeName(x.type))} · ${items(x.mediaCount)}</div><div>${x.paths.map(p => `<div class="path"><code>${esc(p.path)}</code><button class="link" data-act="unpath" data-id="${p.id}" data-path="${esc(p.path)}" aria-label="Odłącz folder ${esc(p.path)}">Odłącz</button></div>`).join('') || '<span class="warn small">Brak folderu</span>'}</div>${j ? `<div class="accent small">Skanowanie: ${num(j.found)} plików</div><div class="bar busy"><i></i></div>` : ''}<div class="row"><button class="pill" data-act="scan" data-id="${x.id}" ${j || !x.paths.length ? 'disabled' : ''}>Skanuj</button><button class="pill" data-act="path" data-id="${x.id}">Dodaj folder</button><button class="pill" data-act="remove" data-id="${x.id}" data-name="${esc(x.name)}" ${j ? 'disabled' : ''}>Usuń</button></div></div></div>`; }).join('') || '<p class="card empty">Nie masz jeszcze żadnej biblioteki. Podaj nazwę i folder w formularzu powyżej.</p>');
+  if (Date.now() - mountsAt > 30000) await loadMounts();
+};
+async function loadMounts() {
+  mountsAt = Date.now(); const { mounts } = await api('/storage/mounts');
+  $('#mounts').innerHTML = mounts.map(m => `<div class="entry"><span class="txt">${esc(m.source)}<small>${esc(m.protocol)} · ${esc(m.mountPoint)}</small></span>${m.mountPoint.startsWith('/mnt/kinora/') ? `<button class="pill" data-act="umount" data-path="${esc(m.mountPoint)}">Odłącz</button>` : ''}</div>`).join('') || empty('Brak podłączonych udziałów. Foldery z lokalnych dysków dodasz bez nich.');
+}
+actions('#libCards', {
+  scan: async (d, b) => { await run(b, () => post(`/libraries/${d.id}/scan`), 'Rozpoczęto skanowanie.'); load(true); },
+  path: d => pickFolder(async p => { if (await run(null, () => post(`/libraries/${d.id}/paths`, { path: p }), 'Dodano folder. Uruchom skanowanie, aby dodać z niego pliki.')) load(true); }),
+  unpath: async d => { if (await ask(`Odłączyć folder ${d.path} od biblioteki? Pliki zostaną na dysku.`, 'Odłącz folder')) { await run(null, () => del('/library/paths/' + d.id), 'Folder odłączony.'); load(true); } },
+  remove: async d => { if (await ask(`Usunąć bibliotekę ${d.name} razem z jej historią oglądania? Pliki zostaną na dysku.`, 'Usuń bibliotekę')) { await run(null, () => del('/libraries/' + d.id), `Usunięto bibliotekę ${d.name}. Pliki zostały na dysku.`); load(true); } }
+});
+$('#libPick').onclick = () => pickFolder(p => { $('#libPath').value = p; });
+$('#libForm').onsubmit = async e => {
+  e.preventDefault(); const name = $('#libName').value.trim(), path = $('#libPath').value.trim(); if (!name || !path) return notice('Podaj nazwę i folder biblioteki.', true);
+  await run(e.submitter, async () => {
+    if ((await api('/libraries')).libraries.some(l => l.name.toLowerCase() === name.toLowerCase())) throw Error('Biblioteka o tej nazwie już istnieje.');
+    const lib = await post('/libraries', { name, type: libType.value });
+    try { await post(`/libraries/${lib.id}/paths`, { path }); } catch (x) { await del('/libraries/' + lib.id).catch(() => { }); throw x; }
+    await post(`/libraries/${lib.id}/scan`); e.target.reset();
+  }, `Dodano bibliotekę ${name}. Trwa skanowanie.`); load(true);
+};
+actions('#mounts', { umount: async d => { if (await ask(`Odłączyć udział ${d.path}? Biblioteki, które z niego korzystają, przestaną działać.`, 'Odłącz udział')) { await run(null, () => post('/storage/unmount', { mountPoint: d.path }), 'Udział odłączony.'); run(null, loadMounts); } } });
+$('#mountForm').onsubmit = async e => { e.preventDefault(); if (await run(e.submitter, () => post('/storage/mount', { protocol: proto.value, name: $('#mName').value.trim(), server: $('#mServer').value.trim(), share: $('#mShare').value.trim(), username: $('#mUser').value.trim() || null, password: $('#mPass').value || null }), r => `Podłączono ${r.mountPoint}.`)) { e.target.reset(); run(null, loadMounts); } };
+let folder = '/', onFolder = null;
+async function browse(p) {
+  try {
+    const d = await api('/storage/browse?path=' + encodeURIComponent(p)); folder = d.currentPath; $('#foPath').textContent = folder; $('#foUp').disabled = folder === '/';
+    $('#foList').innerHTML = d.directories.map(x => `<button type="button" data-path="${esc(x.path)}">${icon(ICON.folder)}<span>${esc(x.name)}</span></button>`).join('') || empty('Brak podfolderów.');
+  } catch (e) { $('#foList').innerHTML = empty(e.message); }
+}
+function pickFolder(cb) { onFolder = cb; $('#folders').showModal(); browse('/'); }
+$('#foList').onclick = e => { const b = e.target.closest('[data-path]'); if (b) browse(b.dataset.path); };
+$('#foUp').onclick = () => browse(folder.replace(/\/[^/]*$/, '') || '/');
+$('#foSelect').onclick = () => { $('#folders').close(); onFolder?.(folder); };
+
+/* ---------- media ---------- */
+const mediaKind = choices('#mediaType', [['all', 'Wszystko'], ['movie', 'Filmy'], ['tv', 'Seriale']], 'all', () => { mediaPage = 1; load(); }); let mediaPage = 1, searchTimer, mediaSeq = 0;
+const posterCard = (m, info = true) => `<button class="poster" data-media="${m.id}"${info ? '' : ` aria-label="${esc(m.title)}" title="${esc(m.title)}"`}><span class="art">${m.poster ? `<img loading="lazy" src="${esc(m.poster)}" alt="">` : `<span class="big">${esc(m.title)}</span>`}</span>${info ? `<b>${esc(m.title)}</b><span class="muted small">${[episode(m), m.year, m.rating ? '★ ' + m.rating.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : ''].filter(Boolean).map(esc).join(' · ') || 'Brak danych'}</span>` : ''}</button>`;
+LOAD.media = async () => {
+  const seq = ++mediaSeq, q = $('#search').value.trim();
+  const d = await api(`/media?q=${encodeURIComponent(q)}&page=${mediaPage}&pageSize=48&sort=${$('#mediaSort').value}&type=${mediaKind.value}`); if (seq !== mediaSeq) return;
+  $('#mediaInfo').textContent = items(d.total) + (q ? ` dla „${q}”` : '');
+  $('#mediaGrid').innerHTML = d.items.map(m => posterCard(m)).join('') || `<p class="card empty">${q ? 'Nic nie pasuje. Spróbuj krótszego tytułu.' : 'Brak pozycji. Dodaj bibliotekę i uruchom skanowanie.'}</p>`;
+  pager('#mediaPager', d.page || mediaPage, d.totalPages || 1, p => { mediaPage = p; load(); });
+};
+$('#mediaGrid').onclick = $('#recent').onclick;
+$('#mediaSort').onchange = () => { mediaPage = 1; load(); };
+$('#search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { mediaPage = 1; if (view === 'media') load(); else if ($('#search').value.trim()) location.hash = 'media'; }, 300); };
+async function openDetails(id) {
+  const dlg = $('#details'); dlg.innerHTML = '<div class="dialog-body">Wczytywanie…</div>'; if (!dlg.open) dlg.showModal();
+  try {
+    const m = await api('/media/' + id);
+    dlg.innerHTML = `<div class="det" style="${m.backdrop ? `background-image:linear-gradient(90deg,var(--card) 25%,color-mix(in srgb,var(--card) 72%,transparent)),url('${esc(encodeURI(m.backdrop))}')` : ''}">${m.poster ? `<img src="${esc(m.poster)}" alt="">` : ''}<div><span class="tag">${m.mediaType === 'movie' ? 'FILM' : 'SERIAL'}</span><h2 class="big">${esc(m.title)}</h2><div class="chips">${[m.year, m.rating ? '★ ' + m.rating.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : '', m.duration].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>${m.genres ? `<p class="accent">${esc(m.genres)}</p>` : ''}<p>${esc(m.overview || 'Brak opisu.')}</p>${m.cast ? `<p class="muted">Obsada: ${esc(m.cast)}</p>` : ''}<p class="muted small">Audio: ${esc(m.audioLanguages || 'brak danych')} · Napisy w pliku: ${esc(m.subtitleLanguages || 'brak')} · ${bytes(m.sizeBytes)}</p><code class="muted">${esc(m.path)}</code><div class="row"><button class="pill main" data-act="identify">Zmień tytuł w TMDB</button><button class="pill" data-act="refresh">Pobierz metadane</button><button class="pill" data-close>Zamknij</button></div><p class="det-msg" role="status"></p></div></div>`;
+    $('[data-act=identify]', dlg).onclick = () => { dlg.close(); openIdentify(m); };
+    $('[data-act=refresh]', dlg).onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await post(`/media/${id}/refresh-metadata`); await openDetails(id); $('.det-msg', dlg).textContent = 'Metadane pobrane.'; load(true); } catch (x) { $('.det-msg', dlg).textContent = x.message; b.disabled = false; } };
+  } catch (e) { dlg.innerHTML = `<div class="dialog-body stack"><p>${esc(e.message)}</p><button class="pill" data-close>Zamknij</button></div>`; }
+}
+const idType = choices('#idType', [['movie', 'Film'], ['tv', 'Serial']], 'movie'); let idMedia = null;
+function openIdentify(m) { idMedia = m; $('#idQ').value = m.title; $('#idYear').value = m.mediaType === 'movie' ? m.year || '' : ''; idType.value = m.mediaType === 'movie' ? 'movie' : 'tv'; $('#idResults').innerHTML = ''; $('#idMsg').textContent = m.path || ''; $('#identify').showModal(); }
+$('#idForm').onsubmit = async e => {
+  e.preventDefault(); const b = e.submitter; b.disabled = true; $('#idMsg').textContent = 'Szukam…';
+  try {
+    const qs = new URLSearchParams({ title: $('#idQ').value.trim(), series: String(idType.value === 'tv') }); if ($('#idYear').value) qs.set('year', $('#idYear').value);
+    const d = await api('/metadata/tmdb/search?' + qs); if (d.error) throw Error(d.error);
+    $('#idMsg').textContent = d.results.length ? 'Wybierz właściwy tytuł.' : 'Nic nie znaleziono. Usuń rok albo wpisz tytuł oryginalny.';
+    $('#idResults').innerHTML = d.results.map(r => `<div class="card item">${r.poster ? `<img class="thumb" src="${esc(r.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(r.title || r.originalTitle)}${r.year ? ` (${r.year})` : ''}</h3><p class="muted small">${esc((r.overview || 'Brak opisu').slice(0, 220))}</p></div><button class="pill" data-act="pick" data-id="${r.id}">Wybierz</button></div>`).join('');
+  } catch (x) { $('#idMsg').textContent = x.message; } finally { b.disabled = false; }
+};
+actions('#idResults', { pick: async (d, b) => { b.disabled = true; try { await post(`/media/${idMedia.id}/identify`, { tmdbId: +d.id, series: idType.value === 'tv' }); $('#identify').close(); notice('Zapisano metadane.'); load(true); } catch (x) { $('#idMsg').textContent = x.message; b.disabled = false; } } });
+
+/* ---------- to fix ---------- */
+let fixPageNo = 1, fixItems = []; const FIX = [['metadata', 'Okładki i opisy'], ['poster', 'Brak okładki'], ['overview', 'Brak opisu'], ['subtitles', 'Brak napisów w pliku']];
+const fixKind = choices('#fixKind', FIX, 'metadata', () => { fixPageNo = 1; load(); });
+LOAD.fix = async () => {
+  const d = await api(`/admin/media/issues?kind=${fixKind.value}&page=${fixPageNo}&pageSize=30`); fixItems = d.items;
+  if (!d.items.length && fixPageNo > 1) { fixPageNo = Math.max(1, d.totalPages); return LOAD.fix(); }
+  fixKind.labels(FIX.map(([v, l]) => [v, `${l} (${num(d.counts[v])})`])); const subs = fixKind.value === 'subtitles'; $('#fixPage').hidden = subs || !d.items.length;
+  $('#fixList').innerHTML = d.items.map((m, i) => { const p = [m.noPoster && 'okładki', m.noOverview && 'opisu', subs && 'napisów w pliku'].filter(Boolean).join(' i '); return `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)} ${esc(episode(m) || (m.year ? `(${m.year})` : ''))}</h3><p class="warn">Brak ${p}</p><p class="muted small">${esc(m.path)}</p></div>${subs ? '' : `<button class="pill main" data-act="refresh" data-i="${i}">Pobierz metadane</button><button class="pill" data-act="identify" data-i="${i}">Wskaż tytuł</button>`}</div>`; }).join('') || '<p class="card empty">Wszystko poprawione.</p>';
+  pager('#fixPager', d.page, d.totalPages, p => { fixPageNo = p; load(); });
+};
+const stillMissing = r => !r.metadata?.poster || !r.metadata?.overview;
+actions('#fixList', { identify: d => openIdentify(fixItems[d.i]), refresh: async (d, b) => { const m = fixItems[d.i]; if (await run(b, () => post(`/media/${m.id}/refresh-metadata`), r => stillMissing(r) ? `${m.title}: TMDB nie ma wszystkich danych w wybranym języku.` : `Uzupełniono: ${m.title}.`)) load(true); } });
+$('#fixPage').onclick = e => run(e.currentTarget, async () => { let ok = 0; const list = [...fixItems]; for (const [i, m] of list.entries()) { notice(`Pobieranie metadanych: ${i + 1} z ${list.length}…`); try { if (!stillMissing(await post(`/media/${m.id}/refresh-metadata`))) ok++; } catch { if (!me) return { ok, all: list.length }; } } await LOAD.fix(); return { ok, all: list.length }; }, r => `Uzupełniono ${r.ok} z ${r.all}. Pozostałym wskaż tytuł ręcznie.`);
+
+/* ---------- thumbnails ---------- */
+let trickPage = 1, trickItems = []; const TP = { ready: 'Gotowe', failed: 'Błąd', queued: 'W kolejce', probing: 'Generowanie', indexing: 'Generowanie', not_generated: 'Brak' };
+LOAD.trick = async () => {
+  const [s, d] = await Promise.all([api('/admin/trickplay/summary'), api(`/media?page=${trickPage}&pageSize=24&sort=title&type=all`)]); const st = new Map(s.items.map(x => [x.mediaId, x]));
+  trickItems = d.items.map(m => ({ m, s: st.get(m.id)?.status || 'not_generated', x: st.get(m.id) }));
+  setHtml($('#trickFacts'), [['Gotowe', num(s.ready)], ['W toku', num(s.running)], ['Błędy', num(s.failed)], ['Zajęte miejsce', bytes(s.cacheBytes)]].map(([k, v]) => `<div><div class="k">${k}</div><strong>${v}</strong></div>`).join(''));
+  setHtml($('#trickList'), trickItems.map(({ m, s, x }) => { const active = ['queued', 'probing', 'indexing'].includes(s); return `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)} ${esc(episode(m) || (m.year ? `(${m.year})` : ''))}</h3><p class="small ${s === 'failed' ? 'warn' : 'muted'}">${TP[s] || esc(s)}${s === 'ready' ? ' · ' + bytes(x.sizeBytes) : s === 'failed' ? ': ' + esc(x.error || 'nieznany błąd') : ''}</p></div>${s === 'ready' ? `<button class="pill" data-act="drop" data-id="${m.id}">Usuń miniatury</button>` : `<button class="pill" data-act="make" data-id="${m.id}" ${active ? 'disabled' : ''}>${s === 'failed' ? 'Ponów' : 'Generuj'}</button>`}</div>`; }).join('') || '<p class="card empty">Biblioteka jest pusta.</p>');
+  $('#trickAll').disabled = !trickItems.some(t => ['not_generated', 'failed'].includes(t.s)); pager('#trickPager', trickPage, d.totalPages || 1, p => { trickPage = p; load(); });
+};
+actions('#trickList', { make: async (d, b) => { await run(b, () => post(`/admin/media/${d.id}/trickplay/generate`), 'Dodano do kolejki.'); load(true); }, drop: async (d, b) => { await run(b, () => del(`/admin/media/${d.id}/trickplay`), 'Miniatury usunięte.'); load(true); } });
+$('#trickAll').onclick = async e => { const list = trickItems.filter(t => ['not_generated', 'failed'].includes(t.s)); await run(e.currentTarget, async () => { let n = 0; for (const t of list) { try { await post(`/admin/media/${t.m.id}/trickplay/generate`); n++; } catch { } } return n; }, n => `Dodano do kolejki: ${n} z ${list.length}.`); load(true); };
+
+/* ---------- tasks ---------- */
+let diagInfo = 'Baza, FFmpeg, ścieżki i wolne miejsce';
+const TASKS = {
+  scan: b => scanAll(b),
+  imdb: async b => { if (await ask('Pobrać pełny katalog IMDb? To duże pliki i import może potrwać kilkadziesiąt minut.', 'Pobierz katalog')) { await run(b, () => post('/metadata/imdb/import'), 'Rozpoczęto import IMDb.'); load(true); } },
+  backup: b => makeBackup(b),
+  diag: async b => { const d = await diagnose(b); if (d) { diagInfo = `Poprawnie: ${d.summary.ok}, ostrzeżenia: ${d.summary.warning}, błędy: ${d.summary.error}`; notice('Diagnostyka zakończona. Szczegóły są w Monitoringu.'); load(true); } },
+  clean: async b => { if (await ask('Usunąć z dziennika wpisy starsze niż 90 dni?', 'Wyczyść')) await run(b, () => post('/admin/events/cleanup'), r => `Usunięto wpisów: ${r.removed}.`); }
+};
+LOAD.tasks = async () => {
+  const [s, i, b] = await Promise.all([api('/scans/active'), api('/metadata/imdb/status'), api('/admin/backups')]);
+  const imdbBusy = i.startedAt && !i.finishedAt && !['not_started', 'completed', 'failed', 'error'].includes(i.status);
+  const row = (id, n, w, busy, state, label = 'Uruchom') => `<div class="card item"><div class="txt"><h3>${n}</h3><p class="muted small">${esc(w)}</p></div><strong class="${busy ? 'accent' : 'muted'}">${esc(state)}</strong><button class="pill" data-act="${id}" ${busy ? 'disabled' : ''}>${label}</button></div>`;
+  setHtml($('#taskList'), row('scan', 'Skanowanie bibliotek', 'Szuka nowych i usuniętych plików', s.scans.length > 0, s.scans.length ? `W trakcie, ${num(s.scans.reduce((a, j) => a + j.found, 0))} plików` : 'Bezczynne')
+    + row('backup', 'Kopia zapasowa bazy', 'Automatycznie co 24 godziny', false, b.items.length ? 'Ostatnia: ' + when(b.items[0].createdUtc) : 'Brak kopii')
+    + row('imdb', 'Import katalogu IMDb', i.error ? 'Błąd: ' + i.error : 'Dodatkowe tytuły i oceny', imdbBusy, imdbBusy ? `W trakcie, ${num(i.processedRows)} wierszy` : i.finishedAt ? 'Ostatnio: ' + when(i.finishedAt) : 'Bezczynne')
+    + row('diag', 'Diagnostyka serwera', diagInfo, false, 'Bezczynne') + row('clean', 'Czyszczenie dziennika', 'Usuwa wpisy starsze niż 90 dni', false, 'Bezczynne'));
+};
+actions('#taskList', Object.fromEntries(Object.entries(TASKS).map(([k, f]) => [k, (_, b) => f(b)])));
+
+/* ---------- API keys ---------- */
+LOAD.keys = async () => {
+  const [k, u] = await Promise.all([api('/admin/api-keys'), api('/admin/users')]);
+  $('#keyUser').innerHTML = u.users.filter(x => x.enabled).map(x => `<option value="${x.id}" ${x.id === me.userId ? 'selected' : ''}>${esc(x.displayName)}</option>`).join('');
+  $('#keyList').innerHTML = k.keys.map(x => { const dead = x.revoked || date(x.expiresUtc) < new Date(); return `<div class="card item"><strong class="txt">${esc(x.label)}</strong><span class="muted">${esc(x.username)} · utworzony ${esc(when(x.createdUtc))}${dead ? '' : ' · ważny do ' + date(x.expiresUtc).toLocaleDateString('pl-PL')}</span>${dead ? `<span class="warn">${x.revoked ? 'Unieważniony' : 'Wygasł'}</span>` : `<button class="pill" data-act="revoke" data-id="${x.id}" data-name="${esc(x.label)}">Unieważnij</button>`}</div>`; }).join('') || '<p class="card empty">Nie ma jeszcze żadnych kluczy.</p>';
+  $('#docAddress').textContent = location.host;
+  $('#docCurl').textContent = `curl -H "Authorization: Bearer KLUCZ" ${location.origin}/api/v1/server/capabilities`;
+};
+$('#keyForm').onsubmit = async e => { e.preventDefault(); const r = await run(e.submitter, () => post('/admin/api-keys', { label: $('#keyName').value.trim(), userId: +$('#keyUser').value })); if (r) { $('#keyName').value = ''; $('#keyValue').textContent = r.apiKey; $('#keyNew').hidden = false; load(true); } };
+$('#keyCopy').onclick = async () => {
+  const el = $('#keyValue'); /* clipboard API is unavailable over plain HTTP */
+  try { await navigator.clipboard.writeText(el.textContent); } catch { const s = getSelection(), r = document.createRange(); r.selectNodeContents(el); s.removeAllRanges(); s.addRange(r); if (!document.execCommand('copy')) return notice('Klucz jest zaznaczony. Skopiuj go skrótem Ctrl+C.'); }
+  notice('Klucz skopiowany.');
+};
+actions('#keyList', { revoke: async d => { if (await ask(`Unieważnić klucz ${d.name}? Aplikacja straci dostęp.`, 'Unieważnij')) { await run(null, () => del('/admin/api-keys/' + d.id), 'Klucz unieważniony.'); load(true); } } });
+$('#docs').ontoggle = async e => { if (e.target.open && !$('#docList').innerHTML) { const d = await run(null, () => api('/openapi')); if (d) $('#docList').innerHTML = d.endpoints.map(x => `<div class="entry"><code class="txt">${esc(x.method)} /api/v1${esc(x.path)}</code><span class="muted">${esc(x.description)}</span></div>`).join(''); } };
+
+/* ---------- updates ---------- */
+const PACKED = { install: 'Instalacja', rollback: 'Przywrócenie' };
+LOAD.updates = async () => {
+  const [c, s, r, h] = await Promise.all([api('/admin/updates/config'), api('/admin/updates/staged'), api('/admin/updates/rollback-points'), api('/admin/updates/history')]);
+  $('#uVersion').textContent = c.currentVersion; if (document.activeElement !== $('#uFeed')) $('#uFeed').value = c.manifestUrl;
+  const file = (x, act, label) => `<div class="entry"><span class="txt">${esc(x.fileName)}<small>${esc(when(x.createdUtc))} · ${bytes(x.sizeBytes)}</small></span><button class="pill" data-act="${act}" data-file="${esc(x.fileName)}">${label}</button></div>`;
+  $('#uStaged').innerHTML = s.items.map(x => file(x, 'install', 'Zainstaluj')).join('') || empty('Brak pobranych paczek.');
+  $('#uRollback').innerHTML = r.items.map(x => file(x, 'rollback', 'Przywróć')).join('') || empty('Brak zapisanych wersji.');
+  $('#uHistory').innerHTML = h.items.map(x => `<div class="entry"><span class="when">${esc(when(x.createdUtc))}</span><span class="txt">${PACKED[x.operation] || esc(x.operation)}: ${esc(x.versionOrPoint)}</span><span class="${x.result === 'success' ? 'accent' : 'warn'}">${x.result === 'success' ? 'Udane' : 'Nieudane'}</span></div>`).join('') || empty('Nie było jeszcze aktualizacji.');
+};
+$('#feedForm').onsubmit = e => { e.preventDefault(); run(e.submitter, () => post('/admin/updates/config', { manifestUrl: $('#uFeed').value.trim() }), 'Zapisano źródło wydań.'); };
+$('#uCheck').onclick = async e => { const d = await run(e.currentTarget, () => api('/admin/updates/check')); if (!d) return; $('#uResult').innerHTML = `<div class="entry"><span class="txt">${d.updateAvailable ? `Dostępna wersja ${esc(d.availableVersion)}` : 'Masz najnowszą wersję.'}${d.notes ? `<small>${esc(d.notes)}</small>` : ''}</span>${d.updateAvailable ? '<button type="button" class="pill main" data-act="stage">Pobierz paczkę</button>' : ''}</div>`; };
+actions('#uResult', { stage: async (_, b) => { if (await run(b, () => post('/admin/updates/stage'), 'Paczka pobrana i sprawdzona.')) load(true); } });
+actions('#uStaged', { install: async (d, b) => { if (await ask(`Zainstalować ${d.file}? Serwer uruchomi się ponownie.`, 'Zainstaluj')) { await run(b, () => post('/admin/updates/install', { fileName: d.file }), 'Aktualizacja zainstalowana.'); load(true); } } });
+actions('#uRollback', { rollback: async (d, b) => { if (await ask(`Przywrócić ${d.file}? Serwer uruchomi się ponownie.`, 'Przywróć')) { await run(b, () => post('/admin/updates/rollback', { fileName: d.file }), 'Przywrócono poprzednią wersję.'); load(true); } } });
+
+/* ---------- log ---------- */
+const logLevel = choices('#logLevel', [['', 'Wszystko'], ['warning', 'Ostrzeżenia'], ['error', 'Błędy']], '', () => load()), LV = { information: ['Informacja', 'accent'], warning: ['Ostrzeżenie', 'warn'], error: ['Błąd', 'err'] }; let logTimer;
+LOAD.log = async () => {
+  const d = await api('/admin/events?' + new URLSearchParams({ limit: 300, level: logLevel.value, category: $('#logCat').value, q: $('#logQuery').value.trim() }));
+  $('#logList').innerHTML = d.items.map(x => { const [n, c] = LV[x.level] || [x.level, 'muted']; return `<div class="entry"><span class="when">${esc(when(x.createdUtc))}</span><span class="lvl ${c}">${esc(n)}</span><span class="txt">${esc(x.title)}${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</span></div>`; }).join('') || empty('Brak wpisów dla tych filtrów.');
+};
+$('#logCat').onchange = () => load();
+$('#logQuery').oninput = () => { clearTimeout(logTimer); logTimer = setTimeout(load, 300); };
+
+/* ---------- appearance and backups ---------- */
+const COLORS = [['violet', 'Fioletowy', '#9b35e8'], ['blue', 'Niebieski', '#2563eb'], ['teal', 'Morski', '#0f766e'], ['green', 'Zielony', '#15803d'], ['orange', 'Pomarańczowy', '#c2410c'], ['red', 'Czerwony', '#dc2626'], ['pink', 'Różowy', '#db2777']];
+$('#colors').innerHTML = COLORS.map(([id, l, c]) => `<button class="swatch" data-act="${id}" aria-label="${l}" title="${l}" style="background:${c}"></button>`).join('');
+function theme(id) { document.documentElement.dataset.theme = id; localStorage.setItem('kinora_theme', id); document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.act === id))); $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); }
+theme(document.documentElement.dataset.theme);
+actions('#colors', Object.fromEntries(COLORS.map(([id]) => [id, () => theme(id)])));
+const SOURCE = { manual: 'ręczna', automatic: 'automatyczna', prerestore: 'przed przywróceniem' };
+LOAD.settings = async () => {
+  const d = await api('/admin/backups'); $('#backupAge').textContent = d.items.length ? 'Ostatnia: ' + when(d.items[0].createdUtc) : 'Nie ma jeszcze żadnej kopii.';
+  $('#backups').innerHTML = d.items.map(x => `<div class="entry"><span class="txt">${esc(when(x.createdUtc))}<small>${esc(SOURCE[x.source] || x.source)} · ${bytes(x.sizeBytes)}</small></span><span class="row"><button class="pill" data-act="get" data-file="${esc(x.fileName)}">Pobierz</button><button class="pill" data-act="restore" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Przywróć</button><button class="pill" data-act="drop" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Usuń</button></span></div>`).join('') || empty('Tutaj pojawią się kopie bazy.');
+};
+async function makeBackup(btn) { if (await run(btn, () => post('/admin/backups'), r => `Utworzono kopię zapasową (${bytes(r.sizeBytes)}).`)) load(true); }
+$('#backupNow').onclick = e => makeBackup(e.currentTarget);
+const backupUrl = f => '/admin/backups/' + encodeURIComponent(f);
+actions('#backups', {
+  get: (d, b) => run(b, async () => { const r = await fetch('/api/v1' + backupUrl(d.file) + '/download', { headers: { Authorization: 'Bearer ' + token() } }); if (!r.ok) throw Error('Nie udało się pobrać kopii.'); const u = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = u; a.download = d.file; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }),
+  restore: async (d, b) => { if (await ask(`Przywrócić kopię z: ${d.when}? Zastąpi obecną bazę, a jej stan zapiszemy jako osobną kopię.`, 'Przywróć kopię')) { await run(b, () => post(backupUrl(d.file) + '/restore'), 'Kopia przywrócona. Zalecany jest restart serwera.'); load(true); } },
+  drop: async (d, b) => { if (await ask(`Usunąć kopię z: ${d.when}?`, 'Usuń kopię')) { await run(b, () => del(backupUrl(d.file)), 'Kopia usunięta.'); load(true); } }
+});
+
+/* ---------- first run ---------- */
+let step = 0; const steps = [...document.querySelectorAll('[data-step]')];
+function setupLib(name = '', type = 'movies') {
+  const d = document.createElement('div'); d.className = 'card pad stack lib-row';
+  d.innerHTML = `<div class="fields"><label class="field">Nazwa<input class="n" value="${esc(name)}"></label><label class="field">Typ<select class="ty">${TYPES.map(([v, l]) => `<option value="${v}" ${v === type ? 'selected' : ''}>${l}</option>`).join('')}</select></label><button type="button" class="pill">Usuń</button></div><label class="field">Foldery na serwerze<textarea class="p" rows="2" placeholder="/media/filmy"></textarea></label>`;
+  $('button', d).onclick = () => d.remove(); $('#setupLibs').append(d);
+}
+const setupLibs = () => [...document.querySelectorAll('.lib-row')].map(r => ({ name: $('.n', r).value.trim(), type: $('.ty', r).value, paths: $('.p', r).value.split('\n').map(x => x.trim()).filter(Boolean) }));
+function setupShow() {
+  steps.forEach((s, i) => { s.hidden = i !== step; }); $('#setupStep').textContent = `Krok ${step + 1} z ${steps.length}`; $('#setupBar').style.width = (step + 1) / steps.length * 100 + '%'; $('#setupBack').disabled = !step; $('#setupNext').textContent = step === steps.length - 1 ? 'Zapisz i uruchom' : 'Dalej'; $('#setupError').textContent = '';
+  if (step === 4) $('#setupSummary').textContent = `Serwer „${$('#setupName').value.trim()}”, administrator ${$('#setupUser').value.trim()}, bibliotek: ${setupLibs().filter(l => l.paths.length).length}.`;
+}
+function setupInit(s) { if (s.serverName) $('#setupName').value = s.serverName; if (!document.querySelector('.lib-row')) { setupLib('Filmy', 'movies'); setupLib('Seriale', 'series'); } setupShow(); }
+function setupProblem() {
+  if (step === 0 && !$('#setupName').value.trim()) return 'Podaj nazwę serwera.';
+  if (step === 1) { const bad = setupLibs().find(l => l.paths.length && !l.name); if (bad) return 'Podaj nazwę biblioteki z folderem ' + bad.paths[0] + '.'; }
+  if (step === 3) { if (!/^[a-zA-Z0-9._-]{3,40}$/.test($('#setupUser').value.trim())) return 'Login musi mieć 3–40 znaków: litery, cyfry, kropka, myślnik lub podkreślenie.'; if ($('#setupPass').value.length < 12) return 'Hasło musi mieć co najmniej 12 znaków.'; if ($('#setupPass').value !== $('#setupPass2').value) return 'Hasła nie są takie same.'; }
+  return '';
+}
+$('#setupAddLib').onclick = () => setupLib();
+$('#setupBack').onclick = () => { if (step) { step--; setupShow(); } };
+$('#setupForm').onsubmit = async e => {
+  e.preventDefault(); const p = setupProblem(); if (p) { $('#setupError').textContent = p; return; }
+  if (step < steps.length - 1) { step++; setupShow(); return; }
+  const b = $('#setupNext'); b.disabled = true;
+  try {
+    await post('/setup/complete', { serverName: $('#setupName').value.trim(), libraries: setupLibs().filter(l => l.name && l.paths.length), tmdbApiKey: $('#setupTmdb').value.trim() || null, metadataLanguage: $('#setupLang').value, startScan: $('#setupScan').checked, adminUsername: $('#setupUser').value.trim(), adminPassword: $('#setupPass').value });
+    $('#gateUser').value = $('#setupUser').value.trim(); $('#setupPass').value = $('#setupPass2').value = ''; showLogin('Serwer jest skonfigurowany. Zaloguj się nowym kontem.'); $('#gatePass').focus();
+  } catch (x) { $('#setupError').textContent = x.message; } finally { b.disabled = false; }
+};
+
+start();

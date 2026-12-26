@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+APP_DIR="/opt/kinora"
+BIN="$APP_DIR/kinora-server"
+SERVICE="kinora.service"
+ROLLBACK_DIR="$APP_DIR/rollback"
+health(){ curl --fail --silent --show-error --max-time 8 http://127.0.0.1:8787/health >/dev/null; }
+fail(){ echo "ERROR: $*" >&2; exit 1; }
+
+# Manual rollback mode: only server-generated timestamped files are accepted.
+if [[ "${1:-}" == "--rollback" ]]; then
+  FILE="${2:-}"
+  [[ "$FILE" =~ ^kinora-server-[0-9]{8}T[0-9]{6}Z(\.rollback)?$ ]] || fail "Nieprawidłowy punkt przywracania."
+  TARGET="$ROLLBACK_DIR/$FILE"
+  [[ -f "$TARGET" && ! -L "$TARGET" ]] || fail "Punkt przywracania nie istnieje."
+  command -v file >/dev/null || fail "Brak file."
+  file "$TARGET" | grep -q 'ELF' || fail "Punkt przywracania nie jest binarką ELF."
+  install -d -o root -g root -m 0755 "$APP_DIR" "$ROLLBACK_DIR"
+  CURRENT="$ROLLBACK_DIR/kinora-server-$(date -u +%Y%m%dT%H%M%SZ).rollback"
+  cp -a "$BIN" "$CURRENT"
+  chmod 0755 "$CURRENT"
+  TMP="$APP_DIR/kinora-server.rollback-new"
+  cp -a "$TARGET" "$TMP"
+  chmod 0755 "$TMP"
+  mv -f "$TMP" "$BIN"
+  if systemctl restart "$SERVICE" && sleep 3 && health; then
+    echo "SUCCESS: rollback zakończony; poprzednia wersja zachowana jako $(basename "$CURRENT")."
+    exit 0
+  fi
+  cp -a "$CURRENT" "$TMP"
+  mv -f "$TMP" "$BIN"
+  systemctl restart "$SERVICE" || true
+  sleep 2
+  health || true
+  fail "Rollback nie przeszedł testu /health. Przywrócono binarkę sprzed rollbacku."
+fi
+
+PACKAGE="${1:-}"
+VERSION="${2:-}"
+EXPECTED_SHA="${3:-}"
+DATA_DIR="/var/lib/kinora"
+[[ "$PACKAGE" =~ ^/var/lib/kinora/updates/kinora-[0-9]+\.[0-9]+\.[0-9]+\.zip$ ]] || fail "Nieprawidłowa ścieżka paczki."
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Nieprawidłowy numer wersji."
+[[ "$(basename "$PACKAGE")" == "kinora-$VERSION.zip" ]] || fail "Nazwa paczki nie odpowiada wersji."
+[[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]] || fail "Nieprawidłowy SHA-256."
+[[ -f "$PACKAGE" && ! -L "$PACKAGE" ]] || fail "Paczka nie istnieje lub jest dowiązaniem symbolicznym."
+for cmd in unzip sha256sum curl file systemctl; do command -v "$cmd" >/dev/null || fail "Brak $cmd."; done
+actual="$(sha256sum "$PACKAGE" | awk '{print tolower($1)}')"
+[[ "$actual" == "${EXPECTED_SHA,,}" ]] || fail "SHA-256 paczki nie zgadza się."
+work="$(mktemp -d /var/tmp/kinora-update.XXXXXX)"
+backup_dir="$ROLLBACK_DIR"
+backup="$backup_dir/kinora-server-$(date -u +%Y%m%dT%H%M%SZ).rollback"
+newbin="$APP_DIR/kinora-server.new"
+cleanup(){ rm -rf "$work"; rm -f "$newbin"; }
+trap cleanup EXIT
+unzip -Z1 "$PACKAGE" > "$work/list"
+[[ "$(wc -l < "$work/list")" -eq 2 ]] || fail "Archiwum musi zawierać dokładnie kinora-server i version.txt."
+grep -Fxq 'kinora-server' "$work/list" || fail "Brak kinora-server w paczce."
+grep -Fxq 'version.txt' "$work/list" || fail "Brak version.txt w paczce."
+unzip -p "$PACKAGE" version.txt > "$work/version.txt"
+[[ "$(tr -d '\r\n ' < "$work/version.txt")" == "$VERSION" ]] || fail "Wersja w paczce nie zgadza się z manifestem."
+unzip -p "$PACKAGE" kinora-server > "$work/kinora-server"
+[[ -s "$work/kinora-server" ]] || fail "Plik wykonywalny jest pusty."
+file "$work/kinora-server" | grep -q 'ELF' || fail "kinora-server nie jest binarnym plikiem ELF."
+chmod 0755 "$work/kinora-server"
+install -d -o root -g root -m 0755 "$APP_DIR" "$backup_dir"
+install -o root -g root -m 0755 "$work/kinora-server" "$newbin"
+[[ -x "$BIN" ]] || fail "Nie znaleziono aktualnego pliku serwera."
+cp -a "$BIN" "$backup"
+chmod 0755 "$backup"
+mv -f "$newbin" "$BIN"
+if systemctl restart "$SERVICE" && sleep 3 && health; then
+  echo "SUCCESS: zainstalowano KINORA $VERSION; punkt rollback: $(basename "$backup")"
+  exit 0
+fi
+cp -a "$backup" "$newbin"
+mv -f "$newbin" "$BIN"
+systemctl restart "$SERVICE" || true
+sleep 2
+health || true
+fail "Aktualizacja nie przeszła testu zdrowia. Przywrócono poprzednią binarkę z $backup."

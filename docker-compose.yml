@@ -1,0 +1,18 @@
+services:
+  kinora:
+    image: ghcr.io/gekomod/kinora-server:latest
+    container_name: kinora-server
+    init: true
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      TZ: Europe/Warsaw
+    volumes:
+      - kinora-data:/var/lib/kinora
+      # Lewa strona: folder na tym komputerze. Prawa: ścieżka, którą wybierzesz w panelu.
+      - /mnt/filmy:/media/filmy:ro
+      - /mnt/seriale:/media/seriale:ro
+
+volumes:
+  kinora-data:

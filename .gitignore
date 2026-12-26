@@ -1,0 +1,13 @@
+bin/
+obj/
+publish/
+artifacts/
+.vs/
+.vscode/
+*.user
+*.db
+*.db-shm
+*.db-wal
+*.env
+# Wzorzec graficzny panelu, nie jest częścią programu
+*.zip

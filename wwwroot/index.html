@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0818">
+<title>Kinora – Panel administracyjny</title>
+<link rel="icon" href="/assets/kinora-mark.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/app.css?v=652">
+<script>document.documentElement.dataset.theme=localStorage.getItem('kinora_theme')||'violet'</script>
+</head>
+<body>
+<svg width="0" height="0" class="defs" aria-hidden="true"><symbol id="mark" viewBox="24 28 58 52"><path fill="var(--a)" d="M36 30h12l-10 48h-11z"/><path fill="var(--l)" d="M64 30h16l-23 24-12 3z"/><path fill="var(--b)" d="M45 57l12-4 18 25h-16z"/></symbol></svg>
+
+<div id="gate" class="gate" hidden>
+  <form id="loginForm" class="card gate-card">
+    <div class="brand"><svg width="40" height="36"><use href="#mark"/></svg><div><div class="brand-name">KINORA</div><div class="brand-sub">Panel serwera</div></div></div>
+    <h1 class="big title">Zaloguj się</h1>
+    <p id="gateInfo" class="muted">Panel jest dostępny tylko dla administratora serwera.</p>
+    <label class="field">Login<input id="gateUser" name="username" autocomplete="username" required></label>
+    <label class="field">Hasło<input id="gatePass" name="password" type="password" autocomplete="current-password" required></label>
+    <p id="gateError" class="err" role="alert"></p>
+    <button class="pill main" type="submit">Zaloguj się</button>
+  </form>
+</div>
+
+<div id="setup" class="gate" hidden>
+  <form id="setupForm" class="card gate-card wide" novalidate>
+    <div class="row between"><div class="brand"><svg width="40" height="36"><use href="#mark"/></svg><div><div class="brand-name">KINORA</div><div class="brand-sub">Pierwsze uruchomienie</div></div></div><span id="setupStep" class="muted">Krok 1 z 5</span></div>
+    <div class="bar"><i id="setupBar"></i></div>
+    <section data-step>
+      <h1 class="big title">Nazwij serwer</h1><p class="muted">Tę nazwę zobaczysz w aplikacjach na telewizorze i telefonie.</p>
+      <label class="field">Nazwa serwera<input id="setupName" maxlength="80" value="KINORA Server"></label>
+    </section>
+    <section data-step hidden>
+      <h1 class="big title">Dodaj biblioteki</h1><p class="muted">Każda biblioteka może mieć kilka folderów, po jednym w linii. Możesz też zrobić to później.</p>
+      <div id="setupLibs" class="stack"></div>
+      <button type="button" class="pill" id="setupAddLib">Dodaj kolejną bibliotekę</button>
+    </section>
+    <section data-step hidden>
+      <h1 class="big title">Metadane</h1><p class="muted">Klucz TMDB pozwala pobierać plakaty, opisy, obsadę i oceny. Ten krok możesz pominąć.</p>
+      <label class="field">Klucz API TMDB<input id="setupTmdb" type="password" autocomplete="off"></label>
+      <label class="field">Język metadanych<select id="setupLang"><option value="pl-PL">Polski</option><option value="en-US">English</option><option value="de-DE">Deutsch</option><option value="cs-CZ">Čeština</option></select></label>
+    </section>
+    <section data-step hidden>
+      <h1 class="big title">Konto administratora</h1><p class="muted">Tym kontem zalogujesz się do panelu. Hasło musi mieć co najmniej 12 znaków.</p>
+      <label class="field">Login<input id="setupUser" autocomplete="username" maxlength="40"></label>
+      <label class="field">Hasło<input id="setupPass" type="password" autocomplete="new-password"></label>
+      <label class="field">Powtórz hasło<input id="setupPass2" type="password" autocomplete="new-password"></label>
+    </section>
+    <section data-step hidden>
+      <h1 class="big title">Gotowe do startu</h1><p id="setupSummary"></p>
+      <label class="check"><input id="setupScan" type="checkbox" checked> Od razu przeskanuj biblioteki</label>
+    </section>
+    <p id="setupError" class="err" role="alert"></p>
+    <div class="row between"><button type="button" class="pill" id="setupBack">Wstecz</button><button type="submit" class="pill main" id="setupNext">Dalej</button></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header class="top">
+  <a class="brand" href="#dash" aria-label="Kinora, pulpit"><svg width="40" height="36"><use href="#mark"/></svg><div><div class="brand-name">KINORA</div><div class="brand-sub">Panel serwera</div></div></a>
+  <input id="search" type="search" class="top-search" aria-label="Szukaj" placeholder="Szukaj filmów i seriali…" autocomplete="off">
+  <div class="top-end">
+    <span id="online" class="online" role="status"></span>
+    <a class="icon-btn" href="#log" aria-label="Otwórz dziennik"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg></a>
+    <details class="account"><summary><span id="avatar" class="avatar" aria-hidden="true"></span><span class="sr">Konto</span></summary><div class="card account-menu"><strong id="accountName"></strong><button class="pill" id="logout">Wyloguj się</button></div></details>
+    <button class="pill rail-toggle" id="railToggle" aria-expanded="false" aria-controls="rail">Menu</button>
+  </div>
+</header>
+<div class="layout">
+  <nav id="rail" class="rail" aria-label="Sekcje panelu"></nav>
+  <main id="main" tabindex="-1">
+    <div id="messages" class="messages">
+      <div id="ask" class="ask" role="alertdialog" aria-labelledby="askText" hidden><span id="askText"></span><span class="row"><button class="pill main" id="askYes"></button><button class="pill" id="askNo">Anuluj</button></span></div>
+      <div id="notice" class="card notice" role="status" hidden></div>
+    </div>
+
+    <section id="dash" class="page dash" hidden>
+      <div class="hero" id="hero"></div>
+      <div class="quick" id="quick"></div>
+      <div id="dashScans" class="stack"></div>
+      <div class="card facts">
+        <div><div class="k">Serwer</div><strong id="fName">…</strong></div>
+        <div><div class="k">Adres</div><strong id="fAddr"></strong></div>
+        <div><div class="k">Multimedia</div><strong id="fMedia">…</strong></div>
+        <div><div class="k">Host działa</div><strong id="fUp">…</strong></div>
+        <div><div class="k">Dyski</div><strong id="fDisk">…</strong></div>
+        <button class="host-only pill" id="shutdown">Wyłącz serwer</button>
+      </div>
+      <h2 class="h">Teraz oglądają</h2>
+      <div id="sessions" class="grid g300"></div>
+      <h2 class="h">Ostatnio dodane</h2>
+      <div id="recent" class="grid g140"></div>
+    </section>
+
+    <section id="general" class="page narrow" hidden>
+      <h1 class="big title">Ogólne</h1>
+      <form id="generalForm" class="stack">
+        <section class="card form">
+          <h2 class="h">Serwer</h2>
+          <label class="line"><span>Nazwa serwera</span><input id="gName" maxlength="80" required></label>
+          <div class="line"><span>Wersja</span><strong id="gVersion"></strong></div>
+          <div class="line"><span>Folder danych</span><code id="gData"></code></div>
+          <div class="line"><span>Adres nasłuchiwania</span><code id="gListen"></code></div>
+        </section>
+        <section class="card form">
+          <h2 class="h">Metadane</h2>
+          <div class="line"><span>Język metadanych</span><div id="gLang" class="choices" role="group" aria-label="Język metadanych"></div></div>
+          <label class="line"><span>Klucz API TMDB<small id="gTmdbState" class="muted"></small></span><input id="gTmdb" type="password" autocomplete="off" placeholder="Zostaw puste, aby nie zmieniać"></label>
+        </section>
+        <div class="row"><button class="pill main" type="submit">Zapisz zmiany</button><button class="pill" type="button" id="tmdbTest">Sprawdź połączenie z TMDB</button></div>
+      </form>
+    </section>
+
+    <section id="users" class="page" hidden>
+      <h1 class="big title">Kto ogląda?</h1>
+      <form id="userForm" class="card addbar">
+        <label class="field">Nazwa profilu<input id="uDisplay" required maxlength="80"></label>
+        <label class="field">Login<input id="uName" required minlength="3" maxlength="40" pattern="[a-zA-Z0-9._\-]+" title="Litery, cyfry, kropka, myślnik lub podkreślenie" autocomplete="off"></label>
+        <label class="field">Hasło, min. 12 znaków<input id="uPass" type="password" required minlength="12" autocomplete="new-password"></label>
+        <button type="submit" class="pill main">Dodaj profil</button>
+      </form>
+      <div id="userCards" class="grid g190"></div>
+      <div class="row between"><h2 class="h" id="histTitle">Ostatnio oglądane</h2><button class="pill" id="histAll" hidden>Pokaż wszystkich</button></div>
+      <div class="card scroll"><table class="t"><thead><tr><th scope="col">Tytuł</th><th scope="col">Użytkownik</th><th scope="col">Urządzenie</th><th scope="col">Kiedy</th><th scope="col">Obejrzano</th></tr></thead><tbody id="history"></tbody></table></div>
+    </section>
+
+    <section id="devices" class="page" hidden>
+      <h1 class="big title">Urządzenia</h1>
+      <h2 class="h">Zalogowane</h2>
+      <div class="card scroll"><table class="t"><thead><tr><th scope="col">Urządzenie</th><th scope="col">Adres IP</th><th scope="col">Użytkownik</th><th scope="col">Zalogowano</th><th scope="col">Dostęp</th></tr></thead><tbody id="logins"></tbody></table></div>
+      <h2 class="h">Odtwarzacze</h2>
+      <div class="card scroll"><table class="t"><thead><tr><th scope="col">Urządzenie</th><th scope="col">Aplikacja</th><th scope="col">Użytkownik</th><th scope="col">Ostatnio</th><th scope="col">Sesje</th></tr></thead><tbody id="players"></tbody></table></div>
+    </section>
+
+    <section id="monitor" class="page" hidden>
+      <div class="row between"><h1 class="big title">Monitoring</h1><span id="mTime" class="muted"></span></div>
+      <div id="meters" class="grid g220"></div>
+      <div class="row between"><h2 class="h">Obciążenie w czasie</h2><div id="mRange" class="choices" role="group" aria-label="Zakres"></div></div>
+      <div class="card pad"><div class="legend"><span><i class="c1"></i>Procesor</span><span><i class="c2"></i>Pamięć</span></div><canvas id="chart" role="img" aria-label="Wykres użycia procesora i pamięci"></canvas><p id="chartInfo" class="muted small"></p></div>
+      <h2 class="h">Dyski</h2><div id="disks" class="grid g300"></div>
+      <h2 class="h">Alerty</h2><div id="alerts" class="card list"></div>
+      <h2 class="h">Procesy FFmpeg</h2><div id="ffmpeg" class="card list"></div>
+      <div class="row between"><h2 class="h">Diagnostyka</h2><button class="pill" id="diagRun">Uruchom diagnostykę</button></div><div id="diag" class="card list"><p class="empty">Sprawdza bazę, folder danych, FFmpeg, ścieżki bibliotek i wolne miejsce.</p></div>
+    </section>
+
+    <section id="libs" class="page" hidden>
+      <div class="row between"><h1 class="big title">Biblioteki</h1><button class="pill" id="scanAll">Skanuj wszystkie</button></div>
+      <form id="libForm" class="card addbar">
+        <label class="field">Nazwa biblioteki<input id="libName" required maxlength="80"></label>
+        <label class="field grow">Folder na serwerze<span class="join"><input id="libPath" required placeholder="/media/bajki"><button type="button" class="pill" id="libPick">Wybierz</button></span></label>
+        <div id="libType" class="choices" role="group" aria-label="Typ biblioteki"></div>
+        <button type="submit" class="pill main">Dodaj bibliotekę</button>
+      </form>
+      <div id="libCards" class="grid g300"></div>
+      <h2 class="h">Udziały sieciowe</h2>
+      <div id="mounts" class="card list"></div>
+      <details class="card pad fold host-only"><summary>Podłącz udział SMB lub NFS</summary>
+        <form id="mountForm" class="stack">
+          <div id="mProto" class="choices" role="group" aria-label="Protokół"></div>
+          <div class="fields">
+            <label class="field">Nazwa punktu montowania<input id="mName" required placeholder="filmy-nas"></label>
+            <label class="field">Serwer<input id="mServer" required placeholder="192.168.1.10"></label>
+            <label class="field"><span id="mShareLabel">Nazwa udziału</span><input id="mShare" required placeholder="Filmy"></label>
+            <label class="field smb">Użytkownik SMB<input id="mUser" autocomplete="off"></label>
+            <label class="field smb">Hasło SMB<input id="mPass" type="password" autocomplete="new-password"></label>
+          </div>
+          <button class="pill main" type="submit">Podłącz udział</button>
+        </form>
+      </details>
+    </section>
+
+    <section id="media" class="page" hidden>
+      <div class="row between"><h1 class="big title">Multimedia</h1><span id="mediaInfo" class="muted" aria-live="polite"></span></div>
+      <div class="row between"><div id="mediaType" class="choices" role="group" aria-label="Rodzaj"></div><label class="sort">Sortuj <select id="mediaSort"><option value="title">Tytuł A–Z</option><option value="recent">Ostatnio dodane</option><option value="year">Najnowsze roczniki</option><option value="rating">Najwyższa ocena</option></select></label></div>
+      <div id="mediaGrid" class="grid g140"></div>
+      <div id="mediaPager" class="pager"></div>
+    </section>
+
+    <section id="fix" class="page" hidden>
+      <div class="row between"><h1 class="big title">Do poprawy</h1><button class="pill" id="fixPage">Pobierz metadane dla tej strony</button></div>
+      <div id="fixKind" class="choices" role="group" aria-label="Rodzaj braków"></div>
+      <div id="fixList" class="stack"></div>
+      <div id="fixPager" class="pager"></div>
+    </section>
+
+    <section id="trick" class="page" hidden>
+      <div class="row between"><h1 class="big title">Miniatury</h1><button class="pill main" id="trickAll">Generuj brakujące na tej stronie</button></div>
+      <p class="muted">Podglądy na pasku przewijania. Serwer przetwarza jeden plik naraz, z ograniczoną szybkością.</p>
+      <div id="trickFacts" class="card facts"></div>
+      <div id="trickList" class="stack"></div>
+      <div id="trickPager" class="pager"></div>
+    </section>
+
+    <section id="tasks" class="page" hidden><h1 class="big title">Zadania</h1><div id="taskList" class="stack"></div></section>
+
+    <section id="keys" class="page" hidden>
+      <h1 class="big title">Klucze API</h1>
+      <form id="keyForm" class="card addbar">
+        <label class="field grow">Nazwa aplikacji<input id="keyName" required maxlength="80" placeholder="np. Kinora na telewizorze"></label>
+        <label class="field">Użytkownik<select id="keyUser"></select></label>
+        <button type="submit" class="pill main">Utwórz klucz</button>
+      </form>
+      <div id="keyNew" class="card pad stack highlight" hidden><strong>Skopiuj klucz teraz. Nie pokażemy go ponownie.</strong><code id="keyValue" class="code"></code><button class="pill" id="keyCopy">Kopiuj klucz</button></div>
+      <div id="keyList" class="stack"></div>
+      <details class="card pad fold" id="docs"><summary>Jak połączyć aplikację</summary><p><strong>Aplikacja Kinora:</strong> wpisz adres <span id="docAddress"></span> i zaloguj się swoim loginem i hasłem. Klucz nie jest potrzebny.</p><p><strong>Własny program:</strong> Do każdego żądania dodaj nagłówek z kluczem:</p><code class="code" id="docCurl"></code><div id="docList"></div></details>
+    </section>
+
+    <section id="updates" class="page narrow" hidden>
+      <h1 class="big title">Aktualizacje</h1>
+      <form id="feedForm" class="card form">
+        <h2 class="h">Źródło wydań</h2>
+        <div class="line"><span>Zainstalowana wersja</span><strong id="uVersion"></strong></div>
+        <label class="line"><span>Adres manifestu HTTPS</span><input id="uFeed" type="url" placeholder="https://…/latest.json"></label>
+        <div class="row end"><button class="pill" type="submit">Zapisz źródło</button><button class="pill main" type="button" id="uCheck">Sprawdź aktualizacje</button></div>
+        <div id="uResult"></div>
+      </form>
+      <h2 class="h">Pobrane paczki</h2><div id="uStaged" class="card list"></div>
+      <h2 class="h">Poprzednie wersje</h2><div id="uRollback" class="card list"></div>
+      <h2 class="h">Historia</h2><div id="uHistory" class="card list"></div>
+      <p class="muted small">Instalacja i przywracanie z panelu działają, gdy serwer pracuje jako usługa systemowa z danymi w /var/lib/kinora.</p>
+    </section>
+
+    <section id="log" class="page" hidden>
+      <h1 class="big title">Dziennik</h1>
+      <div class="row between"><div id="logLevel" class="choices" role="group" aria-label="Filtr dziennika"></div><label class="sort">Kategoria <select id="logCat"><option value="">Wszystkie</option><option value="server">Serwer</option><option value="scanner">Skanowanie</option><option value="auth">Logowania</option><option value="storage">Udziały</option><option value="trickplay">Miniatury</option><option value="backup">Kopie</option><option value="updates">Aktualizacje</option><option value="diagnostics">Diagnostyka</option></select></label></div>
+      <input id="logQuery" type="search" class="wide-input" aria-label="Szukaj w dzienniku" placeholder="Szukaj w dzienniku…">
+      <div id="logList" class="card list"></div>
+    </section>
+
+    <section id="settings" class="page narrow" hidden>
+      <h1 class="big title">Wygląd i kopia</h1>
+      <section class="card pad stack"><h2 class="h">Kolor panelu</h2><div id="colors" class="row"></div></section>
+      <section class="card pad row between"><div><h2 class="h">Kopia zapasowa</h2><p id="backupAge" class="muted"></p></div><button class="pill main" id="backupNow">Utwórz kopię</button></section>
+      <div id="backups" class="card list"></div>
+      <p class="muted small">Kopia obejmuje ustawienia, konta, biblioteki i historię, bez plików wideo. Serwer robi ją sam co 24 godziny i trzyma 14 ostatnich.</p>
+    </section>
+  </main>
+</div>
+</div>
+
+<dialog id="details" class="dialog" aria-label="Szczegóły pozycji"></dialog>
+<dialog id="identify" class="dialog" aria-labelledby="idTitle"><div class="dialog-body stack">
+  <div class="row between"><h2 class="big sub" id="idTitle">Znajdź właściwy tytuł</h2><button class="pill" data-close>Zamknij</button></div>
+  <form id="idForm" class="fields"><label class="field">Tytuł<input id="idQ" required></label><label class="field">Rok<input id="idYear" type="number" min="1888" max="2100"></label><div id="idType" class="choices" role="group" aria-label="Rodzaj"></div><button class="pill main">Szukaj w TMDB</button></form>
+  <p id="idMsg" class="muted" role="status"></p><div id="idResults" class="stack"></div>
+</div></dialog>
+<dialog id="folders" class="dialog small" aria-labelledby="foTitle"><div class="dialog-body stack">
+  <div class="row between"><h2 class="big sub" id="foTitle">Wybierz folder</h2><button class="pill" data-close>Zamknij</button></div>
+  <div class="row"><button class="pill" id="foUp">W górę</button><code id="foPath"></code></div>
+  <div id="foList" class="folder-list"></div>
+  <button class="pill main" id="foSelect">Wybierz ten folder</button>
+</div></dialog>
+<script src="/assets/app.js?v=652"></script>
+</body>
+</html>
