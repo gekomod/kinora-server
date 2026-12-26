@@ -37,6 +37,12 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.58 — seriale
+
+- „Do poprawy” pokazuje serial jako jedną pozycję, a nie każdy odcinek osobno. „Pobierz metadane” i „Wskaż tytuł” działają na cały serial.
+- Nazwa serialu pochodzi z folderu nad „Season 01”, a nie z nazwy pliku. Gdy TMDB jej nie zna, serwer próbuje nazwy z pliku. Po aktualizacji pliki bez opisu są sprawdzane jeszcze raz.
+- Skanowanie nie zmienia już tytułu wskazanego ręcznie, a nowe odcinki dostają te same dane co reszta serialu.
+
 ## KINORA Server 0.6.57 — nowe filmy same w bibliotece
 
 - Serwer wykrywa nowe, zmienione i usunięte pliki na żywo (Biblioteki → „Wykrywaj nowe filmy na żywo”). Działa też na udziałach NFS i SMB. Plik w trakcie kopiowania czeka, aż przestanie rosnąć.

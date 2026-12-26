@@ -56,10 +56,20 @@ sealed class LibraryWatcher(Database db, ScanCoordinator scans, IServiceProvider
     /// <summary>True when something still has to be confirmed by a second look.</summary>
     async Task<bool> CheckAsync()
     {
+        var libraries = await db.GetLibrariesAsync();
+        // Better rules for titles: files that still have no description are read once more after the update.
+        if (await db.GetSettingAsync("title_rules") != "2")
+        {
+            var unmatched = await db.WithoutMatchAsync();
+            foreach (var library in libraries)
+                if (unmatched.Where(u => u.Library == library.Id && File.Exists(u.Path)).Select(u => u.Path).ToList() is { Count: > 0 } files)
+                    scans.Start(library.Id, await db.GetPathsAsync(library.Id), library.Type, db, services.GetRequiredService<TmdbMetadata>(), events, new(files, null));
+            await db.SetSettingAsync("title_rules", "2");
+        }
         var known = await db.GetKnownMediaAsync();
         var waiting = false;
         HashSet<string> pendingNow = new(StringComparer.Ordinal), missingNow = new(StringComparer.Ordinal);
-        foreach (var library in await db.GetLibrariesAsync())
+        foreach (var library in libraries)
         {
             var roots = await db.GetPathsAsync(library.Id);
             if (roots.Count == 0) continue;
