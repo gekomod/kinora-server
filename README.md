@@ -37,7 +37,7 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
-## KINORA Server 0.6.54 — przetwarzanie wideo
+## KINORA Server 0.6.55 — przetwarzanie wideo
 
 - Gdy telewizor lub Switch nie odtworzy pliku, serwer przerabia go w trakcie oglądania (HLS, H.264, AAC lub Dolby Digital, HDR na SDR). Jeśli problemem jest tylko dźwięk, obraz zostaje bez zmian. Działa przewijanie.
 - Zakładka „Kodeki”: włącznik, limit filmów naraz, najwyższa jakość i podgląd trwającego przetwarzania.

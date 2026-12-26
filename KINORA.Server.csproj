@@ -6,7 +6,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>kinora-server</AssemblyName>
     <RootNamespace>KINORA.Server</RootNamespace>
-    <Version>0.6.54</Version>
+    <Version>0.6.55</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>

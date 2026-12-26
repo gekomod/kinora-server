@@ -13,7 +13,7 @@ RUN dotnet publish --no-restore -c Release -a $TARGETARCH --self-contained false
 FROM --platform=$BUILDPLATFORM alpine:3 AS ffmpeg
 ARG TARGETARCH
 ADD https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256 /tmp/sums
-RUN apk add --no-cache curl xz \
+RUN apk add --no-cache curl tar xz \
  && case "$TARGETARCH" in amd64) a=linux64;; arm64) a=linuxarm64;; *) echo "Nieobsługiwana architektura: $TARGETARCH"; exit 1;; esac \
  && file="$(awk '{print $2}' /tmp/sums | grep -E "^ffmpeg-n[0-9.]+-latest-$a-gpl-shared-[0-9.]+\.tar\.xz$" | sort -V | tail -n 1)" \
  && test -n "$file" && echo "FFmpeg: $file" && cd /tmp \
