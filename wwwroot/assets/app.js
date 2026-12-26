@@ -109,7 +109,7 @@ addEventListener('hashchange', openView);
 $('#railToggle').onclick = e => e.currentTarget.setAttribute('aria-expanded', String($('#rail').classList.toggle('open')));
 document.addEventListener('click', e => { const a = $('.account'); if (a.open && !a.contains(e.target)) a.open = false; if (e.target.matches('[data-close]')) e.target.closest('dialog').close(); else if (e.target.matches('dialog')) e.target.close(); });
 /* Live pages refresh themselves while visible. */
-setInterval(() => { if (me && !document.hidden && ['dash', 'monitor', 'tasks', 'libs', 'trick'].includes(view)) load(true); }, 5000);
+setInterval(() => { if (me && !document.hidden && ['dash', 'monitor', 'tasks', 'libs', 'trick', 'codecs'].includes(view)) load(true); }, 5000);
 
 /* ---------- access ---------- */
 function showLogin(info) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#app').hidden = true; $('#setup').hidden = true; $('#gate').hidden = false; if (info) $('#gateInfo').textContent = info; $('#gateUser').focus(); }
@@ -364,18 +364,21 @@ actions('#fixList', { identify: d => openIdentify(fixItems[d.i]), refresh: async
 $('#fixPage').onclick = e => run(e.currentTarget, async () => { let ok = 0; const list = [...fixItems]; for (const [i, m] of list.entries()) { notice(`Pobieranie metadanych: ${i + 1} z ${list.length}…`); try { if (!stillMissing(await post(`/media/${m.id}/refresh-metadata`))) ok++; } catch { if (!me) return { ok, all: list.length }; } } await LOAD.fix(); return { ok, all: list.length }; }, r => `Uzupełniono ${r.ok} z ${r.all}. Pozostałym wskaż tytuł ręcznie.`);
 
 /* ---------- codecs ---------- */
-let codecPage = 1; const LEVEL = { broken: ['Uszkodzony plik', 'err'], video: ['Nie zagra', 'err'], silent: ['Bez dźwięku', 'warn'], partial: ['Częściowo', 'accent'] };
+let codecPage = 1; const LEVEL = { broken: ['Uszkodzony plik', 'err'], video: ['Nie zagra', 'err'], silent: ['Bez dźwięku', 'warn'], partial: ['Częściowo', 'accent'], server: ['Przerobi serwer', 'accent'] }; let codecSaved = '';
 const files = n => plural(n, 'plik', 'pliki', 'plików');
 const codecDevice = choices('#cDevice', [['samsung', 'Samsung'], ['lg', 'LG'], ['switch', 'Switch']], 'samsung', () => { codecPage = 1; load(); });
 LOAD.codecs = async () => {
   const d = await api(`/admin/codecs?device=${codecDevice.value}&page=${codecPage}`); codecPage = d.page;
   $('#cFacts').innerHTML = [['FFmpeg', d.ffmpeg.available ? esc(d.ffmpeg.version) : '<span class="err">Brak. Zainstaluj pakiet ffmpeg.</span>'], ['Dekodery', d.ffmpeg.available ? `${num(d.ffmpeg.video)} obrazu · ${num(d.ffmpeg.audio)} dźwięku` : '–'], ['Karta do obróbki wideo', d.gpu ? esc(d.gpu) : 'Brak'], ['Sprawdzone pliki', `${num(d.read + d.broken)} z ${num(d.files)}${d.waiting ? ' · trwa' : ''}`]].map(([k, v]) => `<div><div class="k">${k}</div><strong>${v}</strong></div>`).join('');
-  $('#cDevices').innerHTML = d.devices.map(x => { const p = d.read ? Math.floor(x.ok / d.read * 100) : 0; return `<div class="card meter"><span class="muted">${esc(x.name)}</span><strong>${p}%</strong><div class="bar"><i style="width:${p}%"></i></div><span class="muted small">${[`zagra ${num(x.ok)}`, x.partial && `częściowo ${num(x.partial)}`, x.silent && `bez dźwięku ${num(x.silent)}`, x.video && `nie zagra ${num(x.video)}`].filter(Boolean).join(' · ')}</span></div>`; }).join('');
+  $('#cDevices').innerHTML = d.devices.map(x => { const p = d.read ? Math.floor((x.ok + x.server) / d.read * 100) : 0; return `<div class="card meter"><span class="muted">${esc(x.name)}</span><strong>${p}%</strong><div class="bar"><i style="width:${p}%"></i></div><span class="muted small">${[`od razu ${num(x.ok)}`, x.server && `przez serwer ${num(x.server)}`, x.partial && `częściowo ${num(x.partial)}`, x.silent && `bez dźwięku ${num(x.silent)}`, x.video && `nie zagra ${num(x.video)}`].filter(Boolean).join(' · ')}</span></div>`; }).join('');
+  const saved = JSON.stringify(d.transcoding); if (saved !== codecSaved) { codecSaved = saved; $('#cOn').checked = d.transcoding.enabled; $('#cLimit').value = d.transcoding.limit; $('#cHeight').value = d.transcoding.maxHeight; }
+  $('#cActive').innerHTML = d.active.map(a => `<div class="entry"><span class="txt"><b>${esc(a.title)} ${esc(episode(a))}</b> · ${esc(a.device)}<small>${esc(a.description)}</small></span><span class="muted">${a.waiting ? 'Czeka, ma zapas' : 'Przetwarza'} · ${num(a.readySeconds)} s do przodu</span></div>`).join('') || empty('Serwer niczego teraz nie przerabia.');
   $('#cRule').textContent = d.devices.find(x => x.id === d.device).rule;
   $('#cList').innerHTML = d.items.map(m => `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)} ${esc(episode(m) || (m.year ? `(${m.year})` : ''))}</h3><p><b class="${LEVEL[m.level][1]}">${LEVEL[m.level][0]}</b> · ${esc(m.problem)}</p><p class="muted small">${esc(m.path)}</p></div></div>`).join('') || empty(d.read ? 'Wszystkie sprawdzone pliki powinny się odtworzyć.' : 'Serwer jeszcze nie sprawdził plików. Zrobi to sam w ciągu kilku minut po skanowaniu.');
   pager('#cPager', d.page, d.totalPages, p => { codecPage = p; load(); });
   $('#cLibrary').innerHTML = [['Obraz', d.video], ['Dźwięk', d.audio], ['Napisy', d.subtitles]].map(([t, list]) => `<div class="card pad"><h3>${t}</h3>${list.map(c => `<div class="entry"><span class="txt">${esc(c.name)}${c.server === false ? '<small class="warn">Serwer nie ma tego dekodera</small>' : ''}</span><span class="muted">${files(c.files)}</span></div>`).join('') || empty('Brak danych.')}</div>`).join('');
 };
+$('#cForm').onsubmit = async e => { e.preventDefault(); await run(e.submitter, () => post('/admin/codecs/settings', { enabled: $('#cOn').checked, limit: +$('#cLimit').value, maxHeight: +$('#cHeight').value }), 'Zapisano.'); load(true); };
 $('#cAll').ontoggle = async e => { if (!e.target.open || $('#cAllList').innerHTML) return; const d = await run(null, () => api('/admin/codecs/server')); if (d) $('#cAllList').innerHTML = d.available ? [['Obraz', d.video], ['Dźwięk', d.audio], ['Napisy', d.subtitles]].map(([t, l]) => `<div><h3>${t} (${num(l.length)})</h3><p class="muted small">${l.map(esc).join(', ')}</p></div>`).join('') : ''; };
 
 /* ---------- thumbnails ---------- */

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths-ignore: ['**.md']
   pull_request:
+  schedule:
+    - cron: '0 3 * * 1' # co tydzień: nowe FFmpeg i poprawki systemu
 permissions:
   contents: read
   packages: write
@@ -27,6 +29,7 @@ jobs:
         with:
           context: .
           load: true
+          pull: true
           tags: kinora-test
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -45,6 +48,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          pull: true
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ steps.v.outputs.version }}

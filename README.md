@@ -4,7 +4,7 @@ Domowy serwer filmów i seriali z panelem w przeglądarce. Łączą się z nim a
 
 ## Docker
 
-Gotowy obraz (z FFmpeg w środku): `ghcr.io/gekomod/kinora-server:latest`, dla amd64 i arm64.
+Gotowy obraz (z własnym, najnowszym FFmpeg i kompletem kodeków, niezależnym od systemu na serwerze): `ghcr.io/gekomod/kinora-server:latest`, dla amd64 i arm64.
 
 ```bash
 curl -O https://raw.githubusercontent.com/gekomod/kinora-server/main/docker-compose.yml
@@ -20,7 +20,7 @@ Panel: `http://IP_SERWERA:8787`. Pierwsze wejście uruchamia kreator konta admin
 - **Aktualizacja:** `docker compose pull && docker compose up -d`. W kontenerze panel ukrywa aktualizacje, podłączanie udziałów i wyłączanie serwera.
 - **Własny obraz:** `docker build -t kinora-server .`
 
-Obraz buduje GitHub Actions po każdej zmianie w gałęzi `main` (znaczniki `latest` i numer wersji).
+Obraz buduje GitHub Actions po każdej zmianie w gałęzi `main` i co tydzień, żeby FFmpeg był aktualny (znaczniki `latest` i numer wersji).
 
 ## Bez Dockera
 
@@ -29,11 +29,20 @@ dotnet publish -c Release -r linux-x64 -o publish/linux-x64
 ./install-debian.sh publish/linux-x64/kinora-server
 ```
 
+Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/releases). Panel (Aktualizacje) sam sprawdza nowe wersje pod adresem `https://github.com/gekomod/kinora-server/releases/latest/download/latest.json` (arm64: `latest-arm64.json`).
+
 ## Licencja
 
 [GPL-3.0](LICENSE)
 
 # Historia zmian
+
+## KINORA Server 0.6.54 — przetwarzanie wideo
+
+- Gdy telewizor lub Switch nie odtworzy pliku, serwer przerabia go w trakcie oglądania (HLS, H.264, AAC lub Dolby Digital, HDR na SDR). Jeśli problemem jest tylko dźwięk, obraz zostaje bez zmian. Działa przewijanie.
+- Zakładka „Kodeki”: włącznik, limit filmów naraz, najwyższa jakość i podgląd trwającego przetwarzania.
+- Kontener ma własny, najnowszy FFmpeg.
+- Wydania na GitHubie z manifestem; panel zna ich adres bez wpisywania.
 
 ## KINORA Server 0.6.53 — Kodeki
 
@@ -50,7 +59,7 @@ dotnet publish -c Release -r linux-x64 -o publish/linux-x64
 
 - Aplikacje Kinora (Android, Samsung, LG, Windows, Switch) łączą się z serwerem tak samo jak z Jellyfin: adres `IP:8787`, login i hasło z panelu. Kod: `Jellyfin/`.
 - Działa: biblioteki, seriale z nazwami i opisami odcinków, wyszukiwanie, osoby, okładki, odtwarzanie i pobieranie oryginału, napisy (obok pliku i zaszyte w pliku), „Oglądaj dalej”, następny odcinek, obejrzane, ulubione. Każdy użytkownik ma własny postęp.
-- Nie ma: transkodowania, Quick Connect, wyszukiwania napisów w sieci, telewizji na żywo.
+- Nie ma: Quick Connect, wyszukiwania napisów w sieci, telewizji na żywo.
 - Aplikacja dostaje token zwykłego użytkownika; nie da się nim wejść do panelu.
 - Miniatury: jeden plik naraz, dwa wątki, niski priorytet i ograniczona szybkość czytania.
 - Napisy w kodowaniu Windows-1250 pokazują polskie znaki. Tokeny nie trafiają do dziennika systemowego.

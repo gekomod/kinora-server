@@ -1,0 +1,47 @@
+name: Release
+# Nowy numer wersji w KINORA.Server.csproj tworzy wydanie: paczki dla panelu (Aktualizacje) i manifest latest.json.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [KINORA.Server.csproj]
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' KINORA.Server.csproj)"
+          echo "version=$version" >> "$GITHUB_ENV"
+          mkdir -p artifacts/out
+          for arch in x64 arm64; do
+            dir="artifacts/$arch"; suffix=""; [ $arch = x64 ] || suffix="-$arch"
+            dotnet publish -c Release -r "linux-$arch" --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$dir"
+            echo "$version" > "$dir/version.txt"
+            zip="kinora-$version$suffix.zip"
+            (cd "$dir" && zip -q -X "../out/$zip" kinora-server version.txt)
+            sha="$(sha256sum "artifacts/out/$zip" | cut -d' ' -f1)"
+            notes="$(awk '/^## KINORA Server/ { if (seen++) exit; sub(/^## /, ""); print }' README.md)"
+            jq -n --arg v "$version" --arg s "$sha" --arg n "$notes" --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$zip" \
+              '{version: $v, downloadUrl: $u, sha256: $s, notes: $n}' > "artifacts/out/latest$suffix.json"
+          done
+          cat artifacts/out/latest.json
+      - name: Test
+        run: |
+          KINORA_LISTEN=http://127.0.0.1:18787 KINORA_DATA_DIR="$RUNNER_TEMP/data" artifacts/x64/kinora-server &
+          for _ in $(seq 20); do sleep 1; curl -fsS http://127.0.0.1:18787/health && break; done | grep -q "\"version\":\"$version\""
+      - name: Publish
+        run: |
+          if gh release view "v$version" >/dev/null 2>&1; then echo "Wydanie v$version już istnieje"; exit 0; fi
+          awk '/^## KINORA Server/ { if (seen++) exit; next } seen' README.md > notes.md
+          gh release create "v$version" artifacts/out/* --target "$GITHUB_SHA" --title "KINORA Server $version" --notes-file notes.md

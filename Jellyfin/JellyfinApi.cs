@@ -20,7 +20,7 @@ static class JellyfinApi
     static readonly HashSet<string> TextSubtitles = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text"];
 
     record Login(string? Username, string? Pw);
-    record Report(string? ItemId, long? PositionTicks, bool? IsPaused);
+    record Report(string? ItemId, long? PositionTicks, bool? IsPaused, string? PlaySessionId);
     record StateUpdate(long? PlaybackPositionTicks, bool? Played, DateTimeOffset? LastPlayedDate);
     sealed class Playing { public required string Session; public required Entry Item; public bool Ended; }
 
@@ -43,6 +43,7 @@ static class JellyfinApi
     public static void MapJellyfinApi(this WebApplication app, string dataDir, Database db, IdentityActivityStore identity, EventLogStore events)
     {
         var catalog = app.Services.GetRequiredService<JellyfinCatalog>();
+        var transcoder = app.Services.GetRequiredService<Transcoder>();
         var http = app.Services.GetRequiredService<IHttpClientFactory>();
         var images = Path.Combine(dataDir, "cache", "images");
         var subtitles = Path.Combine(dataDir, "cache", "subtitles");
@@ -258,7 +259,7 @@ static class JellyfinApi
         api.MapGet("/Items/{id}/RemoteSearch/Subtitles/{language}", () => Ok(Array.Empty<object>()));
         api.MapGet("/LiveTv/Channels", () => List([]));
         api.MapPost("/LiveStreams/Close", () => Results.NoContent());
-        api.MapDelete("/Videos/ActiveEncodings", () => Results.NoContent());
+        api.MapDelete("/Videos/ActiveEncodings", async (HttpContext c, string? playSessionId) => { await transcoder.CloseAsync(playSessionId, User(c).UserId); return Results.NoContent(); });
 
         api.MapGet("/Shows/{id}/Seasons", async (HttpContext c, string id) =>
         {
@@ -316,11 +317,43 @@ static class JellyfinApi
         api.MapMethods("/Videos/{id}/stream", ["GET", "HEAD"], Stream);
         api.MapMethods("/Videos/{id}/stream.{container}", ["GET", "HEAD"], (string id, string container) => Stream(id));
         api.MapGet("/Items/{id}/Download", async (string id) => await FileOf(id) is { } e ? Results.File(e.Row.Path, "application/octet-stream", Path.GetFileName(e.Row.Path), enableRangeProcessing: true) : Results.NotFound());
-        api.MapPost("/Items/{id}/PlaybackInfo", async (string id) =>
+        api.MapPost("/Items/{id}/PlaybackInfo", async (HttpContext c, string id) =>
         {
             if (await FileOf(id) is not { } e) return Results.NotFound();
             await EnsureProbe(e);
-            return Ok(new { MediaSources = new[] { View.Source(e) }, PlaySessionId = Guid.NewGuid().ToString("N") }); // no TranscodingUrl: original file only
+            var source = View.Source(e);
+            TranscodeRequest? wish = null;
+            try { using var body = await JsonDocument.ParseAsync(c.Request.Body); wish = TranscodeRequest.Parse(body.RootElement); } catch (JsonException) { /* no body: the original file */ }
+            if (wish == null) return Ok(new { MediaSources = new[] { source }, PlaySessionId = Guid.NewGuid().ToString("N") });
+            var header = Header(c);
+            var (job, refusal) = await transcoder.OpenAsync(e, wish, User(c).UserId, User(c).UserId + "|" + (Field(header, "DeviceId") ?? Token(c)), Field(header, "Device") ?? "Aplikacja Kinora");
+            if (job == null)
+            {
+                await events.WriteAsync("warning", "transcoding", "Nie przetworzono filmu", $"{e.Name}: {refusal}");
+                return Ok(new { MediaSources = new[] { source }, PlaySessionId = Guid.NewGuid().ToString("N"), ErrorCode = "NoCompatibleStream" });
+            }
+            source["TranscodingUrl"] = $"/Videos/{e.Id}/transcode/{job.Id}/main.m3u8?ApiKey={Uri.EscapeDataString(Token(c)!)}";
+            source["TranscodingSubProtocol"] = "hls";
+            source["TranscodingContainer"] = "ts";
+            return Ok(new { MediaSources = new[] { source }, PlaySessionId = job.Id });
+        });
+        api.MapMethods("/Videos/{id}/transcode/{session}/main.m3u8", ["GET", "HEAD"], (HttpContext c, string id, string session) =>
+        {
+            if (transcoder.Find(session, User(c).UserId) is not { } job) return Results.NotFound();
+            c.Response.Headers.CacheControl = "no-store";
+            return Results.Text(Transcoder.Playlist(job, Token(c)!), "application/vnd.apple.mpegurl");
+        });
+        api.MapGet("/Videos/{id}/transcode/{session}/{number:int}.ts", async (HttpContext c, string id, string session, int number) =>
+        {
+            if (transcoder.Find(session, User(c).UserId) is not { } job) return Results.NotFound();
+            try
+            {
+                var file = await transcoder.SegmentAsync(job, number, c.RequestAborted);
+                if (file == null) return Results.NotFound();
+                return file == "" ? Results.Bytes([], "video/mp2t") : Results.File(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, true), "video/mp2t", enableRangeProcessing: true);
+            }
+            catch (FileNotFoundException) { return Results.NotFound(); }
+            catch (OperationCanceledException) { return Results.StatusCode(499); }
         });
 
         async Task<IResult> Subtitle(string id, int index, string ext, CancellationToken cancel)
@@ -380,6 +413,7 @@ static class JellyfinApi
             var header = Header(c);
             var key = user + "|" + (Field(header, "DeviceId") ?? Token(c));
             if (!(await catalog.GetAsync()).ById.TryGetValue(Ids.Clean(r.ItemId), out var entry) || entry.Type is not ("Movie" or "Episode")) return Results.NoContent();
+            if (kind == "stop") await transcoder.CloseAsync(r.PlaySessionId, user); else transcoder.Touch(r.PlaySessionId, user); // a paused film asks for no segments
             var ticks = Math.Max(0, r.PositionTicks ?? 0);
             double seconds = ticks / (double)JellyfinCatalog.TicksPerSecond, length = (entry.Ticks ?? 0) / (double)JellyfinCatalog.TicksPerSecond;
             var (watched, position) = Progress(entry, ticks);
@@ -408,7 +442,7 @@ static class JellyfinApi
                 var audio = entry.Probe?.Streams.FirstOrDefault(s => s.Type == "Audio")?.Codec;
                 double? rate = length > 0 ? Math.Round(entry.Row.Size * 8 / length / 1000) : null;
                 // Ended in the panel: stays closed until the app starts playback again.
-                if (!await identity.HeartbeatAsync(now.Session, user, new PlaybackHeartbeat(seconds, length, r.IsPaused == true ? "paused" : "playing", rate, video, audio, "direct"))) now.Ended = true;
+                if (!await identity.HeartbeatAsync(now.Session, user, new PlaybackHeartbeat(seconds, length, r.IsPaused == true ? "paused" : "playing", rate, video, audio, r.PlaySessionId != null && transcoder.Find(r.PlaySessionId, user) != null ? "transcode" : "direct"))) now.Ended = true;
             }
             var old = (await catalog.StatesAsync(user)).GetValueOrDefault(entry.StateKey);
             // The first report comes with the resume point; it must not clear a position or the watched mark.
@@ -510,7 +544,7 @@ static class JellyfinApi
             return o;
         }
 
-        public static object Source(Entry e)
+        public static Dictionary<string, object> Source(Entry e)
         {
             var streams = (e.Probe?.Streams ?? []).Select(s => Track(s)).ToList();
             var number = ExternalSubtitles;
@@ -523,7 +557,7 @@ static class JellyfinApi
             var o = new Dictionary<string, object>
             {
                 ["Id"] = e.Id, ["Name"] = Path.GetFileNameWithoutExtension(e.Row.Path), ["Type"] = "Default", ["Protocol"] = "File", ["Container"] = ContainerOf(e), ["Size"] = e.Row.Size,
-                ["SupportsDirectPlay"] = true, ["SupportsDirectStream"] = true, ["SupportsTranscoding"] = false, ["MediaStreams"] = streams,
+                ["SupportsDirectPlay"] = true, ["SupportsDirectStream"] = true, ["SupportsTranscoding"] = true, ["MediaStreams"] = streams,
             };
             if (e.Ticks is > 0 and var length) { o["RunTimeTicks"] = length; o["Bitrate"] = (long)(e.Row.Size * 8.0 * JellyfinCatalog.TicksPerSecond / length); }
             return o;

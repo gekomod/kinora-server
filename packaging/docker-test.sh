@@ -7,6 +7,11 @@ media="$(mktemp -d)"; chmod 755 "$media"; mkdir "$media/Film Testowy (2020)"
 docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v "$media:/media/filmy:ro" "$image" >/dev/null
 docker run --rm --entrypoint ffmpeg "$image" -nostdin -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 30 \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags frag_keyframe+empty_moov -f mp4 - > "$media/Film Testowy (2020)/Film Testowy (2020).mp4"
+# Trudny film: HEVC 10 bitów z HDR, dźwięk DTS i napisy w środku.
+mkdir "$media/Film Trudny (2021)"; printf '1\n00:00:01,000 --> 00:00:04,000\nZażółć gęślą jaźń\n\n' > "$media/n.srt"; chmod 644 "$media/n.srt"
+docker run --rm -v "$media:/m:ro" --entrypoint ffmpeg "$image" -nostdin -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=300 -i /m/n.srt -t 30 -map 0 -map 1 -map 2 \
+  -c:v libx265 -preset ultrafast -x265-params log-level=none -pix_fmt yuv420p10le -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -c:a dca -strict -2 -ar 48000 -ac 2 -c:s srt -f matroska - > "$media/Film Trudny (2021)/Film Trudny (2021).mkv"
+rm "$media/n.srt"
 wait_up(){ for _ in $(seq 30); do curl -fsS -m2 $url/health 2>/dev/null && { echo; return; }; sleep 1; done; echo "Serwer nie wstał"; exit 1; }
 wait_up
 curl -fsS $url/health | grep -q "\"version\":\"$version\""
@@ -28,18 +33,19 @@ token="$(post /api/v1/auth/bootstrap '{"bootstrapKey":"smoke-test-key","username
 id="$(post /api/v1/libraries '{"name":"Filmy","type":"movies"}' | json "['id']")"
 post "/api/v1/libraries/$id/paths" '{"path":"/media/filmy"}'; echo
 post "/api/v1/libraries/$id/scan" '{}'; echo
-count=0; for _ in $(seq 20); do count="$(curl -fsS $url/api/v1/server/status | json "['mediaItems']")"; [ "$count" = 1 ] && break; sleep 1; done
-[ "$count" = 1 ] || { echo "Skan nie znalazł filmu"; exit 1; }
+count=0; for _ in $(seq 20); do count="$(curl -fsS $url/api/v1/server/status | json "['mediaItems']")"; [ "$count" = 2 ] && break; sleep 1; done
+[ "$count" = 2 ] || { echo "Skan nie znalazł filmu"; exit 1; }
 # Kodeki: plik MP4 z H.264 ma zagrać wszędzie, a FFmpeg z obrazu ma mieć popularne dekodery.
 codecs(){ curl -fsS -H "Authorization: Bearer $token" "$url/api/v1/admin/codecs$1"; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' $url/api/v1/admin/codecs)" = 401 ]
-for _ in $(seq 40); do [ "$(codecs '' | json "['read']")" = 1 ] && break; sleep 1; done
-codecs '' | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['read']==1 and d['video'][0]=={'name':'H.264','files':1,'server':True}, d; assert all(x['ok']==1 for x in d['devices']), d"
+for _ in $(seq 40); do [ "$(codecs '' | json "['read']")" = 2 ] && break; sleep 1; done
+codecs '' | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['read']==2 and {'name':'H.264','files':1,'server':True} in d['video'], d; tv=d['devices'][0]; assert tv['ok']==1 and tv['server']==1, d"
 codecs /server | python3 -c "import json,sys; d=json.load(sys.stdin); m={'h264','hevc','av1','vp9','mpeg4','vc1','dts','truehd','eac3','opus'}-set(d['video']+d['audio']); assert not m, m; print('FFmpeg', d['version'])"
+python3 "$(dirname "$0")/docker-test-media.py" $url $name
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/shutdown)"; [ "$code" = 409 ] || { echo "Wyłączanie: $code"; exit 1; }
 # Restart z panelu podmienia proces, dane zostają.
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/restart)"; [ "$code" = 202 ] || { echo "Restart: $code"; exit 1; }
 sleep 3; wait_up
-[ "$(curl -fsS $url/api/v1/server/status | json "['mediaItems']")" = 1 ]
+[ "$(curl -fsS $url/api/v1/server/status | json "['mediaItems']")" = 2 ]
 [ "$(docker inspect -f '{{.RestartCount}} {{.State.Running}}' $name)" = "0 true" ]
 echo "Obraz działa: $version"

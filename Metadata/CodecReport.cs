@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace KINORA.Server;
 
-/// <summary>Which files the Kinora apps can play as they are. The server does not transcode, so "no" means the film will not start.</summary>
+/// <summary>Which files the Kinora apps can play as they are. For the rest the apps ask the server for a prepared stream (Transcoder).</summary>
 public static class CodecReport
 {
     public enum Verdict { Ok, Partial, Silent, NoVideo }
@@ -60,6 +60,10 @@ public static class CodecReport
             : (Verdict.Partial, $"Ścieżka {string.Join(", ", mute)} bez dźwięku, wybierz {string.Join(" lub ", rest)}");
     }
 
+    /// <summary>The TV app turns to the server when the picture fails and for DTS and TrueHD sound; other silent formats it does not recognise.</summary>
+    static bool AppAsks(string device, Verdict verdict, ProbeData probe) => probe.Streams.Any(s => s.Type == "Video") && (device == "switch" || verdict != Verdict.Silent
+        || probe.Streams.Where(s => s.Type == "Audio").Any(s => s.Codec is "dts" or "truehd" or "mlp"));
+
     public static string Name(string codec) => codec switch
     {
         "h264" => "H.264", "hevc" => "HEVC (H.265)", "mpeg4" => "MPEG-4 (DivX/Xvid)", "msmpeg4v1" or "msmpeg4v2" or "msmpeg4v3" => "DivX 3", "mpeg2video" => "MPEG-2", "mpeg1video" => "MPEG-1",
@@ -69,10 +73,12 @@ public static class CodecReport
         _ => codec.StartsWith("pcm_") ? "PCM" : codec.ToUpperInvariant()
     };
 
-    public static async Task<object> BuildAsync(JellyfinCatalog catalog, string? device, int page, int pageSize)
+    internal static async Task<object> BuildAsync(JellyfinCatalog catalog, Transcoder transcoder, string? device, int page, int pageSize)
     {
         var chosen = Devices.FirstOrDefault(d => d.Id == device) ?? Devices[0];
         var tools = await Tools.GetAsync();
+        var settings = await transcoder.SettingsAsync();
+        var helps = settings.Enabled && tools.Available;
         var snapshot = await catalog.GetAsync();
         var all = snapshot.Movies.Concat(snapshot.Series.SelectMany(s => s.Episodes)).ToList();
         // Container stays null until the file has been read, and becomes "" when it could not be read.
@@ -83,20 +89,19 @@ public static class CodecReport
             .GroupBy(c => Name(c)).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
             .Select(g => (object)new { name = g.Key, files = g.Count(), server = tools.Available ? g.All(tools.CanDecode) : (bool?)null }).ToArray();
 
-        var results = Devices.ToDictionary(d => d.Id, d => known.Select(e => (Entry: e, Result: Check(d.Id, e.Probe!.Container!, e.Probe))).ToList());
+        var results = Devices.ToDictionary(d => d.Id, d => known.Select(e => { var r = Check(d.Id, e.Probe!.Container!, e.Probe); return (Entry: e, r.Verdict, r.Problem, Level: Level(d.Id, r.Verdict, e.Probe)); }).ToList());
         var rows = broken.Select(e => (Entry: e, Level: "broken", Problem: "Nie da się odczytać. Plik jest uszkodzony lub niepełny."))
-            .Concat(results[chosen.Id].Where(x => x.Result.Verdict != Verdict.Ok).OrderByDescending(x => x.Result.Verdict)
-                .Select(x => (x.Entry, Level: x.Result.Verdict switch { Verdict.NoVideo => "video", Verdict.Silent => "silent", _ => "partial" }, Problem: x.Result.Problem!))).ToList();
+            .Concat(results[chosen.Id].Where(x => x.Level != "ok").OrderBy(x => x.Level == "server").ThenByDescending(x => x.Verdict).Select(x => (x.Entry, x.Level, Problem: x.Problem!))).ToList();
         pageSize = Math.Clamp(pageSize, 1, 100);
         var pages = Math.Max(1, (rows.Count + pageSize - 1) / pageSize);
         page = Math.Clamp(page, 1, pages);
         return new
         {
             ffmpeg = new { available = tools.Available, version = tools.Version, video = tools.Video.Length, audio = tools.Audio.Length, subtitles = tools.Subtitles.Length },
-            gpu = Gpu(),
+            gpu = Gpu(), transcoding = settings, active = transcoder.Active(),
             files = all.Count, read = known.Count, broken = broken.Count, waiting = all.Count - known.Count - broken.Count,
             video = Count("Video"), audio = Count("Audio"), subtitles = Count("Subtitle"),
-            devices = Devices.Select(d => new { d.Id, d.Name, d.Rule, ok = N(d.Id, Verdict.Ok), partial = N(d.Id, Verdict.Partial), silent = N(d.Id, Verdict.Silent), video = N(d.Id, Verdict.NoVideo) }),
+            devices = Devices.Select(d => new { d.Id, d.Name, d.Rule, ok = N(d.Id, "ok"), server = N(d.Id, "server"), partial = N(d.Id, "partial"), silent = N(d.Id, "silent"), video = N(d.Id, "video") }),
             device = chosen.Id, page, totalPages = pages, total = rows.Count,
             items = rows.Skip((page - 1) * pageSize).Take(pageSize).Select(x => new
             {
@@ -104,7 +109,8 @@ public static class CodecReport
                 poster = x.Entry.Row.Poster, path = x.Entry.Row.Path, level = x.Level, problem = x.Problem
             })
         };
-        int N(string id, Verdict v) => results[id].Count(x => x.Result.Verdict == v);
+        int N(string id, string level) => results[id].Count(x => x.Level == level);
+        string Level(string id, Verdict v, ProbeData probe) => v == Verdict.Ok ? "ok" : helps && AppAsks(id, v, probe) ? "server" : v switch { Verdict.NoVideo => "video", Verdict.Silent => "silent", _ => "partial" };
     }
 
     /// <summary>A graphics chip that can process video exposes a render node; plain server display chips (Matrox, ASPEED) do not.</summary>
