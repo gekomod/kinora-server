@@ -66,6 +66,11 @@ curl -fsS -X PUT -H 'Content-Type: application/json' -H "Authorization: Bearer $
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $kt" $url/api/v1/media)" = 403 ]
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $kt" $url/api/v1/admin/media/trash)" = 401 ]
 curl -fsS -H "Authorization: Bearer $token" $url/api/v1/admin/media/trash | grep -q '"days":7'
+# Zwykłe konto samo wpuszcza swoje urządzenie po wpisaniu kodu z ekranu.
+dev(){ curl -sS -X POST -H 'Content-Type: application/json' -H 'Authorization: MediaBrowser Client="Kinora", Device="Switch", DeviceId="3", Version="1"' -d "$2" "$url$1"; }
+own="$(dev /QuickConnect/Initiate '{}')"
+curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $kt" -d "{\"code\":\"$(echo "$own" | json "['Code']")\"}" $url/api/v1/me/quick-connect/approve; echo
+[ "$(dev /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$(echo "$own" | json "['Secret']")\"}" | json "['User']['Name']")" = Dziecko ]
 # Logowanie kodem: urządzenie dostaje dostęp dopiero po zgodzie w panelu.
 tv(){ curl -sS -X POST -H 'Content-Type: application/json' -H 'Authorization: MediaBrowser Client="Kinora", Device="TV", DeviceId="1", Version="1"' -d "$2" "$url$1"; }
 quick="$(tv /QuickConnect/Initiate '{}')"; secret="$(echo "$quick" | json "['Secret']")"; me="$(curl -fsS -H "Authorization: Bearer $token" $url/api/v1/admin/users | json "['users'][0]['id']")"

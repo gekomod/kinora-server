@@ -37,6 +37,11 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.61 — szybkie logowanie dla każdego
+
+- Zwykły użytkownik loguje się swoim kontem na stronie serwera (`IP:8787`) i wpisuje kod, który pokazuje aplikacja na telewizorze, telefonie, komputerze lub konsoli. Urządzenie loguje się na jego konto, bez udziału administratora.
+- Do panelu administratora takie konto nadal nie wejdzie.
+
 ## KINORA Server 0.6.60 — napisy z sieci, dostęp do bibliotek, kosz
 
 - Napisy z OpenSubtitles: wpisz klucz w „Ogólne”, a potem pobieraj po jednym (film → „Napisy”) albo hurtem („Do poprawy → Brak napisów”). Najwyżej są te, które pasują dokładnie do pliku. Szukać mogą też aplikacje Kinora.

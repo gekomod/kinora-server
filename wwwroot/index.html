@@ -17,12 +17,25 @@
   <form id="loginForm" class="card gate-card">
     <div class="brand"><svg width="40" height="36"><use href="#mark"/></svg><div><div class="brand-name">KINORA</div><div class="brand-sub">Panel serwera</div></div></div>
     <h1 class="big title">Zaloguj się</h1>
-    <p id="gateInfo" class="muted">Panel jest dostępny tylko dla administratora serwera.</p>
+    <p id="gateInfo" class="muted">Administrator wejdzie do panelu. Na zwykłym koncie zalogujesz kodem telewizor, telefon lub konsolę.</p>
     <label class="field">Login<input id="gateUser" name="username" autocomplete="username" required></label>
     <label class="field">Hasło<input id="gatePass" name="password" type="password" autocomplete="current-password" required></label>
     <p id="gateError" class="err" role="alert"></p>
     <button class="pill main" type="submit">Zaloguj się</button>
   </form>
+</div>
+
+<div id="mine" class="gate" hidden>
+  <div class="card gate-card">
+    <div class="row between"><div class="brand"><svg width="40" height="36"><use href="#mark"/></svg><div><div class="brand-name">KINORA</div><div id="myName" class="brand-sub"></div></div></div><button class="pill" id="myOut">Wyloguj</button></div>
+    <h1 class="big title">Szybkie logowanie</h1>
+    <form id="myForm" class="stack">
+      <p class="muted">Na telewizorze, telefonie lub konsoli wybierz w aplikacji Kinora „Zaloguj kodem”.</p>
+      <label class="field">Wpisz kod z ekranu<input id="myCode" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="000 000" required></label>
+      <p id="myMsg" class="muted" role="status"></p>
+      <button class="pill main" type="submit" id="mySend">Dalej</button>
+    </form>
+  </div>
 </div>
 
 <div id="setup" class="gate" hidden>
@@ -326,6 +339,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=660"></script>
+<script src="/assets/app.js?v=661"></script>
 </body>
 </html>

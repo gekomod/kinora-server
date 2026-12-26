@@ -112,23 +112,35 @@ document.addEventListener('click', e => { const a = $('.account'); if (a.open &&
 setInterval(() => { if (me && !document.hidden && ['dash', 'monitor', 'tasks', 'libs', 'trick', 'codecs'].includes(view)) load(true); }, 5000);
 
 /* ---------- access ---------- */
-function showLogin(info) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#app').hidden = true; $('#setup').hidden = true; $('#gate').hidden = false; if (info) $('#gateInfo').textContent = info; $('#gateUser').focus(); }
+function showLogin(info) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#app').hidden = true; $('#setup').hidden = true; $('#mine').hidden = true; $('#gate').hidden = false; if (info) $('#gateInfo').textContent = info; $('#gateUser').focus(); }
 $('#loginForm').onsubmit = async e => {
   e.preventDefault(); const b = $('#loginForm button'); b.disabled = true; $('#gateError').textContent = '';
   try {
     const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('#gateUser').value.trim(), password: $('#gatePass').value }) }).catch(() => { throw Error('Brak połączenia z serwerem.'); });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(r.status === 401 ? 'Nieprawidłowy login lub hasło.' : d.error || 'Logowanie nie powiodło się.');
-    if (d.user?.role !== 'admin') throw Error('To konto nie ma uprawnień administratora.');
     sessionStorage.setItem(TOKEN, d.accessToken); $('#gatePass').value = ''; await start();
   } catch (x) { $('#gateError').textContent = x.message; } finally { b.disabled = false; }
 };
 $('#logout').onclick = async () => { try { await post('/auth/logout'); } catch { } me = null; sessionStorage.removeItem(TOKEN); showLogin('Wylogowano.'); };
+/* An ordinary account sees only this page: signing in its own devices with a code. */
+let myFound = null;
+function myReset(text = '') { myFound = null; $('#mySend').textContent = 'Dalej'; $('#myMsg').textContent = text; }
+function showMine(who) { $('#gate').hidden = $('#setup').hidden = $('#app').hidden = true; $('#mine').hidden = false; $('#myName').textContent = who.displayName || who.username; $('#myCode').value = ''; myReset(); $('#myCode').focus(); }
+$('#myOut').onclick = async () => { try { await post('/auth/logout'); } catch { } sessionStorage.removeItem(TOKEN); showLogin('Wylogowano.'); };
+$('#myCode').oninput = () => { if (myFound) myReset(); };
+$('#myForm').onsubmit = async e => {
+  e.preventDefault(); const b = $('#mySend'), code = $('#myCode').value; b.disabled = true;
+  try {
+    if (myFound !== code) { const q = await post('/me/quick-connect/lookup', { code }); myFound = code; b.textContent = 'Zaloguj to urządzenie'; $('#myMsg').textContent = `${q.app} na urządzeniu ${q.device}. Czy to Twoje urządzenie?`; }
+    else { await post('/me/quick-connect/approve', { code }); $('#myCode').value = ''; myReset('Gotowe. Urządzenie zaloguje się w ciągu kilku sekund.'); }
+  } catch (x) { myReset(x.message); } finally { b.disabled = false; }
+};
 async function start() {
   const setup = await fetch('/api/v1/setup/status').then(r => r.json()).catch(() => null);
   if (setup && !setup.completed) { $('#setup').hidden = false; setupInit(setup); return; }
   if (!token()) return showLogin();
-  try { me = await api('/admin/me'); } catch { sessionStorage.removeItem(TOKEN); return showLogin(); }
+  try { const who = await api('/me'); if (who.role !== 'admin') return showMine(who); me = await api('/admin/me'); } catch { sessionStorage.removeItem(TOKEN); return showLogin(); }
   $('#gate').hidden = true; $('#setup').hidden = true; $('#app').hidden = false;
   $('#avatar').textContent = (me.displayName || me.username).charAt(0).toUpperCase(); $('#accountName').textContent = me.displayName || me.username;
   openView(); status();
