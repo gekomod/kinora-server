@@ -37,6 +37,12 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.62 — szybsze miniatury
+
+- Miniatury do przewijania powstają dużo szybciej: serwer skacze od razu do potrzebnych miejsc filmu, zamiast czytać cały plik. Mniej obciąża przy tym dysk i sieć.
+- Miniatury → „Szybkość”: ile miejsc filmu czytać naraz (domyślnie zależnie od procesora, najwyżej 4). Panel pokazuje postęp w procentach.
+- Plik bez indeksu, w którym nie da się skakać, jest czytany w całości, jak dotąd.
+
 ## KINORA Server 0.6.61 — szybkie logowanie dla każdego
 
 - Zwykły użytkownik loguje się swoim kontem na stronie serwera (`IP:8787`) i wpisuje kod, który pokazuje aplikacja na telewizorze, telefonie, komputerze lub konsoli. Urządzenie loguje się na jego konto, bez udziału administratora.

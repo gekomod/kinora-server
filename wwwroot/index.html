@@ -243,7 +243,8 @@
     </section>
     <section id="trick" class="page" hidden>
       <div class="row between"><h1 class="big title">Miniatury</h1><button class="pill main" id="trickAll">Generuj brakujące na tej stronie</button></div>
-      <p class="muted">Podglądy na pasku przewijania. Serwer przetwarza jeden plik naraz, z ograniczoną szybkością.</p>
+      <p class="muted">Podglądy na pasku przewijania. Serwer przetwarza jeden film naraz i czyta z niego tylko potrzebne miejsca.</p>
+      <label class="sort">Szybkość <select id="trickSpeed"><option value="0">Automatyczna</option><option value="1">Najwolniej, oszczędza dysk (1)</option><option value="2">2 miejsca naraz</option><option value="4">4 miejsca naraz</option><option value="8">8 miejsc naraz</option><option value="16">Najszybciej (16)</option></select></label>
       <div id="trickFacts" class="card facts"></div>
       <div id="trickList" class="stack"></div>
       <div id="trickPager" class="pager"></div>
@@ -339,6 +340,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=661"></script>
+<script src="/assets/app.js?v=662"></script>
 </body>
 </html>
