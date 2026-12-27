@@ -75,6 +75,14 @@ async function walk(browser, name, options) {
     assert.strictEqual(await paused(), true);
     await page.keyboard.press(' ');
     await page.waitForFunction(() => !document.querySelector('video').paused);
+    // Esc przy widocznym sterowaniu wychodzi z filmu za pierwszym razem.
+    await page.mouse.move(600, 260);
+    assert.strictEqual(await hidden(), false);
+    await page.keyboard.press('Escape');
+    assert.strictEqual(await page.evaluate(() => document.querySelectorAll('.player').length), 0);
+    await page.waitForSelector('[data-key=play]');
+    await page.evaluate(() => open('player', { id: 'm1' }));
+    await page.waitForSelector('.player');
   }
   await page.goBack();
   await page.waitForSelector('[data-key=play]');
