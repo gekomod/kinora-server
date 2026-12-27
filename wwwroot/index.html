@@ -336,6 +336,13 @@
   <p id="acMsg" class="err" role="status"></p>
   <div class="row"><button class="pill main" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
 </form></dialog>
+<dialog id="password" class="dialog small" aria-labelledby="pwTitle"><form class="dialog-body stack" id="pwForm">
+  <h2 class="big sub" id="pwTitle">Nowe hasło</h2>
+  <label class="field">Hasło, min. 12 znaków<input id="pwNew" type="password" required minlength="12" autocomplete="new-password"></label>
+  <p class="muted small">Konto zostanie wylogowane ze wszystkich urządzeń.</p>
+  <p id="pwMsg" class="err" role="alert"></p>
+  <div class="row"><button class="pill main" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
+</form></dialog>
 <dialog id="remove" class="dialog small" aria-labelledby="rmTitle"><div class="dialog-body stack">
   <h2 class="big sub" id="rmTitle">Usuń</h2><div id="rmBody" class="stack"></div>
   <p id="rmMsg" class="err" role="status"></p>

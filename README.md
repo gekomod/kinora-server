@@ -38,6 +38,13 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.68 — przenosiny z Jellyfin
+
+- Plugin „Import użytkowników z Jellyfin”: przenosi konta, obejrzane filmy i odcinki oraz miejsca, w których ktoś przerwał.
+- Domownicy logują się starym hasłem. Przy pierwszym logowaniu Kinora sprawdza je na starym serwerze i zapamiętuje.
+- Użytkownicy → „Hasło”: administrator może ustawić nowe hasło. Konto zostaje wtedy wylogowane z urządzeń.
+- Dla autorów pluginów: `AddUserAsync`, `AddWatchedAsync` i `CheckPasswordAsync`.
+
 ## KINORA Server 0.6.67 — rozpoznawanie filmów, które się tną
 
 - Serwer sprawdza filmy DivX/Xvid (MPEG-4) i zapamiętuje, które mają nierówny zapis klatek.

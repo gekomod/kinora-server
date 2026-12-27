@@ -30,6 +30,9 @@ public sealed record MediaItem(long Id, string Type, string Title, string? Serie
 
 public sealed record Playback(string User, string Device, MediaItem Media, TimeSpan Position, bool Completed);
 
+/// <summary>When: the last time it was watched. Without it the title is marked as watched, but does not appear in the history.</summary>
+public sealed record WatchedItem(long MediaId, bool Completed, TimeSpan Position, DateTime? When);
+
 public sealed record ServerError(string Category, string Title, string? Detail);
 
 /// <summary>What the server offers to a plugin.</summary>
@@ -47,6 +50,11 @@ public interface IKinora
     Task<IReadOnlySet<long>> GetWatchedAsync(string? user = null);
     /// <summary>Asks TMDB with the key and language of the server, for example "tv/1399/season/1". Null when TMDB has no such page.</summary>
     Task<System.Text.Json.JsonElement?> TmdbAsync(string path, CancellationToken stop = default);
+    /// <summary>Adds an ordinary account without a password: CheckPasswordAsync of this plugin decides about the first sign-in. False when the login is taken.
+    /// Libraries: names of the only ones the account may see; null for all.</summary>
+    Task<bool> AddUserAsync(string login, string name, IReadOnlyCollection<string>? libraries = null);
+    /// <summary>Marks titles as watched or started by this account and adds them to the history. Newer entries in Kinora stay. Returns how many titles changed.</summary>
+    Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source);
     /// <summary>Writes to the log in the panel.</summary>
     Task LogAsync(string title, string? detail = null, bool warning = false);
 }
@@ -64,5 +72,7 @@ public abstract class KinoraPlugin
     public virtual Task OnPlaybackStartedAsync(Playback playback, CancellationToken stop) => Task.CompletedTask;
     public virtual Task OnPlaybackStoppedAsync(Playback playback, CancellationToken stop) => Task.CompletedTask;
     public virtual Task OnErrorAsync(ServerError error, CancellationToken stop) => Task.CompletedTask;
+    /// <summary>Asked only about accounts this plugin added, until the first right password: the server then keeps it. Has 15 seconds and may run at the same time as other calls.</summary>
+    public virtual Task<bool> CheckPasswordAsync(string login, string password, CancellationToken stop) => Task.FromResult(false);
     public virtual Task OnTimerAsync(CancellationToken stop) => Task.CompletedTask;
 }

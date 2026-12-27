@@ -230,7 +230,7 @@ $('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/te
 const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null;
 LOAD.users = async () => {
   const [u] = await Promise.all([api('/admin/users'), loadHistory()]);
-  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong><div class="row"><button class="pill" data-act="hist" data-id="${x.id}" data-name="${esc(x.displayName)}">Historia</button>${x.role === 'admin' ? '' : `<button class="pill" data-act="access" data-id="${x.id}" data-name="${esc(x.displayName)}">Biblioteki</button>`}${x.id === me.userId ? '' : `<button class="pill" data-act="toggle" data-id="${x.id}" data-on="${x.enabled ? '' : '1'}">${x.enabled ? 'Zablokuj' : 'Odblokuj'}</button>`}</div></div>`).join('');
+  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="row"><button class="pill" data-act="hist" data-id="${x.id}" data-name="${esc(x.displayName)}">Historia</button><button class="pill" data-act="password" data-id="${x.id}" data-name="${esc(x.displayName)}">Hasło</button>${x.role === 'admin' ? '' : `<button class="pill" data-act="access" data-id="${x.id}" data-name="${esc(x.displayName)}">Biblioteki</button>`}${x.id === me.userId ? '' : `<button class="pill" data-act="toggle" data-id="${x.id}" data-on="${x.enabled ? '' : '1'}">${x.enabled ? 'Zablokuj' : 'Odblokuj'}</button>`}</div></div>`).join('');
 };
 async function loadHistory() {
   const h = await api('/admin/activity/history?limit=100' + (histUser ? '&userId=' + histUser.id : ''));
@@ -250,7 +250,14 @@ $('#acForm').onsubmit = async e => {
   try { await api(`/admin/users/${accessId}/libraries`, { method: 'PUT', body: { all: $('#acAll').checked, libraries: [...document.querySelectorAll('#acList input:checked')].map(i => +i.value) } }); $('#access').close(); notice('Zapisano dostęp do bibliotek.'); }
   catch (x) { $('#acMsg').textContent = x.message; } finally { e.submitter.disabled = false; }
 };
+let passId = null;
+$('#pwForm').onsubmit = async e => {
+  e.preventDefault(); e.submitter.disabled = true;
+  try { await api(`/admin/users/${passId}/password`, { method: 'PUT', body: { password: $('#pwNew').value } }); $('#password').close(); notice('Zapisano nowe hasło.'); load(true); }
+  catch (x) { $('#pwMsg').textContent = x.message; } finally { e.submitter.disabled = false; }
+};
 actions('#userCards', {
+  password: d => { passId = d.id; $('#pwTitle').textContent = 'Nowe hasło: ' + d.name; $('#pwNew').value = $('#pwMsg').textContent = ''; $('#password').showModal(); },
   access: openAccess,
   hist: d => { histUser = { id: d.id, name: d.name }; run(null, loadHistory); $('#histTitle').scrollIntoView({ block: 'center' }); },
   toggle: async (d, b) => { await run(b, () => api(`/admin/users/${d.id}/enabled`, { method: 'PUT', body: { enabled: !!d.on } }), d.on ? 'Konto odblokowane.' : 'Konto zablokowane.'); load(true); }
