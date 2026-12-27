@@ -38,6 +38,11 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.67 — rozpoznawanie filmów, które się tną
+
+- Serwer sprawdza filmy DivX/Xvid (MPEG-4) i zapamiętuje, które mają nierówny zapis klatek.
+- Nowa aplikacja na Samsunga od razu prosi serwer o przygotowanie takiego filmu. Pozostałe grają bezpośrednio, jak dotąd.
+
 ## KINORA Server 0.6.66 — poprawka pluginu „Co obejrzeć”
 
 - „Co obejrzeć” działa też bez Discorda i Telegrama: propozycje trafiają do Dziennika zamiast błędu.

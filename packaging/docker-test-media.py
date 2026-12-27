@@ -26,6 +26,20 @@ def stream(item, codecs, segment, audio="aac,ac3", width=None):
     return result
 
 token = json.loads(call("POST", "/Users/AuthenticateByName", {"Username": "tester", "Pw": "smoke-test-password"}))["AccessToken"]
+if len(sys.argv) > 3: # stare filmy MPEG-4: serwer rozpoznaje nierówny zapis klatek i wyrównuje go
+    for _ in range(60):
+        found = {i["Name"]: i["Id"] for i in json.loads(call("GET", "/Items?recursive=true&includeItemTypes=Movie"))["Items"]}
+        if {"Film Nierowny", "Film Rowny"} <= set(found): break
+        time.sleep(1)
+    marks = {}
+    for name in ("Film Nierowny", "Film Rowny", "Film Testowy"):
+        video = next(s for s in json.loads(call("GET", "/Items/" + found[name]))["MediaSources"][0]["MediaStreams"] if s["Type"] == "Video")
+        marks[name] = (video["Codec"], video.get("UnevenFrames", False))
+    assert marks == {"Film Nierowny": ("mpeg4", True), "Film Rowny": ("mpeg4", False), "Film Testowy": ("h264", False)}, marks
+    first, _ = stream(found["Film Nierowny"], "h264", 1)
+    assert first["video"]["codec_name"] == "h264" and abs(int(first["video"]["nb_read_packets"]) - 96) <= 2, first
+    print("Nierówne filmy MPEG-4 rozpoznane")
+    sys.exit()
 films = {i["Name"]: i["Id"] for i in json.loads(call("GET", "/Items?recursive=true&includeItemTypes=Movie"))["Items"]}
 film = films["Film Trudny"]
 
