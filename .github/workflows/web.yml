@@ -20,7 +20,7 @@ jobs:
         include:
           - { engine: chromium, channel: chrome, os: ubuntu-latest }
           # macOS: tylko tu WebKit ma systemowe wideo i HLS, jak Safari.
-          - { engine: webkit, channel: '', os: macos-latest, native: '1' }
+          - { engine: webkit, channel: '', os: macos-15-intel, native: '1' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
