@@ -220,6 +220,21 @@ public sealed class JellyfinCatalog(string connectionString)
         return all;
     }
 
+    /// <summary>Films and episodes watched to the end, by one account or by anyone. Null when there is no such account.</summary>
+    public async Task<HashSet<long>?> WatchedAsync(string? login)
+    {
+        await using var c = await OpenAsync();
+        var user = login == null ? null : await Command(c, "SELECT id FROM users WHERE username=$n COLLATE NOCASE", ("$n", login)).ExecuteScalarAsync();
+        if (login != null && user == null) return null;
+        var all = new HashSet<long>();
+        await using var r = await Command(c, """
+            SELECT CAST(substr(item_key,3) AS INTEGER) FROM app_user_data WHERE played=1 AND item_key LIKE 'm:%' AND ($u IS NULL OR user_id=$u)
+            UNION SELECT media_id FROM watch_history WHERE completed=1 AND ($u IS NULL OR user_id=$u)
+            """, ("$u", user)).ExecuteReaderAsync();
+        while (await r.ReadAsync()) all.Add(r.GetInt64(0));
+        return all;
+    }
+
     public async Task SetFavoriteAsync(long user, string key, bool on)
     {
         await using var c = await OpenAsync();

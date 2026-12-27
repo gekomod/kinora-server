@@ -30,7 +30,7 @@ public class MojPlugin : KinoraPlugin
 
 W pluginie musi być dokładnie jedna klasa, która dziedziczy po `KinoraPlugin` i ma atrybut `[Plugin]`. Nazwa pluginu jest jego identyfikatorem: ta sama nazwa oznacza aktualizację. Najczęstsze `using` (`System`, `System.Linq`, `System.Net.Http.Json`, `Kinora.Plugins` i podobne) są dodane.
 
-Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
+Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs), [Brakujące odcinki](examples/plugins/odcinki/Plugin.cs), [Co obejrzeć](examples/plugins/obejrzec/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
 
 ## Co można nadpisać
 
@@ -49,6 +49,8 @@ Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa 
 
 - `Setting("klucz")`, `IsOn("klucz")` – ustawienia z panelu. Rodzaje pól: `Text`, `Secret`, `Number`, `Switch`.
 - `GetMediaAsync()` – filmy i odcinki w bibliotece. `Added` to data pliku, a nie dodania do biblioteki.
+- `GetWatchedAsync("login")` – numery obejrzanych filmów i odcinków; bez loginu: obejrzanych przez kogokolwiek. Od 0.6.65.
+- `TmdbAsync("tv/1399")` – odpowiedź TMDB w języku serwera, z kluczem serwera. Od 0.6.65.
 - `LogAsync(tytuł, szczegóły)` – wpis w Dzienniku.
 - `Http` – klient HTTP z limitem 30 sekund.
 - `DataFolder` – folder na własne pliki; zostaje po aktualizacji pluginu.

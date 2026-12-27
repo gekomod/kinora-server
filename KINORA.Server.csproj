@@ -6,7 +6,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>kinora-server</AssemblyName>
     <RootNamespace>KINORA.Server</RootNamespace>
-    <Version>0.6.64</Version>
+    <Version>0.6.65</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -30,5 +30,7 @@
     <EmbeddedResource Include="examples/plugins/telegram/Plugin.cs" LogicalName="plugin/telegram.cs" />
     <EmbeddedResource Include="examples/plugins/miejsce/Plugin.cs" LogicalName="plugin/miejsce.cs" />
     <EmbeddedResource Include="examples/plugins/tydzien/Plugin.cs" LogicalName="plugin/tydzien.cs" />
+    <EmbeddedResource Include="examples/plugins/odcinki/Plugin.cs" LogicalName="plugin/odcinki.cs" />
+    <EmbeddedResource Include="examples/plugins/obejrzec/Plugin.cs" LogicalName="plugin/obejrzec.cs" />
   </ItemGroup>
 </Project>

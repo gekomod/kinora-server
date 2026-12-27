@@ -43,6 +43,10 @@ public interface IKinora
     string Setting(string key);
     bool IsOn(string key);
     Task<IReadOnlyList<MediaItem>> GetMediaAsync();
+    /// <summary>Ids of films and episodes watched to the end: by the account with this login, or by anyone.</summary>
+    Task<IReadOnlySet<long>> GetWatchedAsync(string? user = null);
+    /// <summary>Asks TMDB with the key and language of the server, for example "tv/1399/season/1". Null when TMDB has no such page.</summary>
+    Task<System.Text.Json.JsonElement?> TmdbAsync(string path, CancellationToken stop = default);
     /// <summary>Writes to the log in the panel.</summary>
     Task LogAsync(string title, string? detail = null, bool warning = false);
 }

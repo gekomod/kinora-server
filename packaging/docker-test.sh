@@ -82,7 +82,7 @@ plugins=$url/api/v1/admin/plugins; as(){ curl -sS -H "Authorization: Bearer $tok
 [ "$(curl -s -o /dev/null -w '%{http_code}' $plugins)" = 401 ]
 echo '[Plugin("Testowy", "1.0")] public class T : KinoraPlugin { public override Task StartAsync(CancellationToken stop) => Kinora.LogAsync("Plugin testowy ruszył"); }' > "$media.cs"
 as -X POST --data-binary "@$media.cs" "$plugins/upload?name=T.cs" | grep -q '"id":"testowy"'
-for p in discord:powiadomienia-discord telegram:powiadomienia-telegram tydzien:podsumowanie-tygodnia; do as -X POST "$plugins/examples/${p%%:*}" | grep -q "\"id\":\"${p#*:}\""; done
+for p in discord:powiadomienia-discord telegram:powiadomienia-telegram tydzien:podsumowanie-tygodnia odcinki:brakujace-odcinki obejrzec:co-obejrzec; do as -X POST "$plugins/examples/${p%%:*}" | grep -q "\"id\":\"${p#*:}\""; done
 # Próg większy niż każdy dysk: ostrzeżenie ma przyjść od razu i objąć folder z filmami.
 disk="$(as -X POST "$plugins/examples/miejsce" | json "['id']")"
 as -X PUT -H 'Content-Type: application/json' -d '{"limit":"99999999"}' "$plugins/$disk/settings" >/dev/null

@@ -19,7 +19,7 @@ sealed record PluginState(string Origin, string Stamp, PluginInfo? Info);
 /// Plugins live in folders under "plugins" in the data folder. They run inside the server with all its rights, so a new one stays off
 /// until the administrator turns it on.
 /// </summary>
-sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog catalog, IdentityActivityStore identity, EventLogStore events, ScanCoordinator scans, IHttpClientFactory clients, ILogger<PluginHost> logger) : BackgroundService
+sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog catalog, IdentityActivityStore identity, EventLogStore events, ScanCoordinator scans, IHttpClientFactory clients, IServiceProvider services, ILogger<PluginHost> logger) : BackgroundService
 {
     public const int MaxBytes = 50_000_000;
     const int MaxFiles = 3000;
@@ -101,6 +101,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             "telegram" => new { id = x.Id, name = "Powiadomienia Telegram", description = "Pisze w Telegramie o nowych filmach, oglądaniu i błędach serwera." },
             "miejsce" => new { id = x.Id, name = "Mało miejsca na dysku", description = "Ostrzega w Dzienniku, gdy na dysku z filmami lub danymi serwera zostaje mało miejsca." },
             "tydzien" => new { id = x.Id, name = "Podsumowanie tygodnia", description = "Raz w tygodniu pisze na Discord lub Telegram, co doszło i co oglądano." },
+            "odcinki" => new { id = x.Id, name = "Brakujące odcinki", description = "Raz dziennie porównuje seriale z TMDB i pisze, których odcinków brakuje." },
+            "obejrzec" => new { id = x.Id, name = "Co obejrzeć", description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki." },
             _ => new { id = x.Id, name = x.Id, description = "" } }), x.n));
 
     public Task<object> InstallExampleAsync(string id, CancellationToken cancel)
@@ -352,7 +354,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
                 catch (OperationCanceledException) when (run.Stop.IsCancellationRequested) { return; }
                 catch (Exception e)
                 {
-                    var text = $"{e.GetType().Name}: {e.Message}";
+                    var text = e is PluginException ? e.Message : $"{e.GetType().Name}: {e.Message}";
                     _errors[run.Id] = text;
                     if (run.LastError.Text == text && DateTime.UtcNow - run.LastError.Time < TimeSpan.FromMinutes(10)) continue;
                     run.LastError = (text, DateTime.UtcNow);
@@ -455,6 +457,9 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
 
     Task LogAsync(string level, string category, string title, string? detail) => events.WriteAsync(level, category, title, detail);
 
+    async Task<HashSet<long>> WatchedAsync(string? user) => await catalog.WatchedAsync(user) ?? throw new PluginException($"Nie ma konta „{user}”.");
+    Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => services.GetRequiredService<TmdbMetadata>().AskAsync(path, stop);
+
     async Task<List<MediaItem>> MediaAsync()
     {
         var snapshot = await catalog.GetAsync();
@@ -472,6 +477,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public string Setting(string key) => settings.TryGetValue(key, out var v) ? v : info.Settings.FirstOrDefault(s => s.Key == key)?.Default ?? "";
         public bool IsOn(string key) => Setting(key) == "true";
         public async Task<IReadOnlyList<MediaItem>> GetMediaAsync() => await host.MediaAsync();
+        public async Task<IReadOnlySet<long>> GetWatchedAsync(string? user) => await host.WatchedAsync(user);
+        public Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => host.TmdbAsync(path, stop);
         public Task LogAsync(string title, string? detail, bool warning) => host.LogAsync(warning ? "warning" : "information", "plugins", title, $"{info.Name}{(detail == null ? "" : ": " + detail)}");
         public override string ToString() => id;
     }

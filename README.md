@@ -38,6 +38,12 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.65 — brakujące odcinki i propozycje filmów
+
+- Plugin „Brakujące odcinki”: raz dziennie porównuje seriale z TMDB. Pełna lista jest w Dzienniku, a nowe braki może wysyłać na Discord lub Telegram.
+- Plugin „Co obejrzeć”: raz w tygodniu proponuje kilka nieobejrzanych filmów. Wybierzesz dzień, najniższą ocenę, długość i konto.
+- Dla autorów pluginów: `GetWatchedAsync` (co obejrzano) i `TmdbAsync` (pytania do TMDB bez własnego klucza).
+
 ## KINORA Server 0.6.64 — trzy nowe pluginy
 
 - „Powiadomienia Telegram”: nowe filmy, oglądanie i błędy serwera.
