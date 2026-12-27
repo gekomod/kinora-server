@@ -32,6 +32,8 @@ public sealed class Entry
     public int? Number { get; init; }
     public string? Overview { get; set; }
     public string? Still { get; set; }
+    /// <summary>Title logo of a film or a series.</summary>
+    public string? Logo { get; set; }
     public long? Ticks { get; set; }
     public DateTime Added { get; set; }
     public ProbeData? Probe { get; set; }
@@ -104,6 +106,7 @@ public sealed class JellyfinCatalog(string connectionString)
         await Command(c, """
             CREATE TABLE IF NOT EXISTS media_probe(media_id INTEGER PRIMARY KEY,size_bytes INTEGER NOT NULL,modified_utc TEXT NOT NULL,data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS tmdb_seasons(tmdb_id INTEGER NOT NULL,season INTEGER NOT NULL,language TEXT NOT NULL,data TEXT NOT NULL,fetched_utc TEXT NOT NULL,PRIMARY KEY(tmdb_id,season,language));
+            CREATE TABLE IF NOT EXISTS tmdb_logos(tmdb_id INTEGER NOT NULL,series INTEGER NOT NULL,language TEXT NOT NULL,url TEXT NOT NULL,fetched_utc TEXT NOT NULL,PRIMARY KEY(tmdb_id,series,language));
             CREATE TABLE IF NOT EXISTS app_user_data(user_id INTEGER NOT NULL,item_key TEXT NOT NULL,favorite INTEGER NOT NULL DEFAULT 0,played INTEGER NOT NULL DEFAULT 0,position_ticks INTEGER NOT NULL DEFAULT 0,last_played_utc TEXT,PRIMARY KEY(user_id,item_key));
             """).ExecuteNonQueryAsync();
     }
@@ -137,6 +140,11 @@ public sealed class JellyfinCatalog(string connectionString)
             while (await r.ReadAsync())
                 seasons[(r.GetInt32(0), r.GetInt32(1))] = (JsonSerializer.Deserialize<List<SeasonEpisode>>(r.GetString(2)) ?? []).DistinctBy(e => e.Number).ToDictionary(e => e.Number);
 
+        var logos = new Dictionary<(int, bool), string>();
+        await using (var r = await Command(c, "SELECT tmdb_id,series,url FROM tmdb_logos WHERE language=$l AND url<>''", ("$l", language)).ExecuteReaderAsync())
+            while (await r.ReadAsync()) logos[(r.GetInt32(0), r.GetInt32(1) == 1)] = r.GetString(2);
+        string? Logo(MediaRow row, bool series) => row.TmdbId is { } id ? logos.GetValueOrDefault((id, series)) : null;
+
         var rows = new List<(MediaRow Row, ProbeData? Probe)>();
         await using (var r = await Command(c, """
             SELECT m.id,m.library_id,m.path,m.title,m.year,m.overview,m.poster,m.backdrop,m.tmdb_id,m.rating,m.duration,m.genres,m."cast",m.series_title,
@@ -153,14 +161,14 @@ public sealed class JellyfinCatalog(string connectionString)
 
         foreach (var (row, probe) in rows.Where(x => x.Row.SeriesTitle == null))
         {
-            var movie = new Entry { Id = Ids.Media(row.Id), Type = "Movie", Name = row.Title, Row = row, StateKey = "m:" + row.Id, Overview = row.Overview, Added = row.Modified, Probe = probe, Ticks = Runtime(probe, row), Sort = SortKey(row.Title) };
+            var movie = new Entry { Id = Ids.Media(row.Id), Type = "Movie", Name = row.Title, Row = row, StateKey = "m:" + row.Id, Overview = row.Overview, Added = row.Modified, Probe = probe, Ticks = Runtime(probe, row), Sort = SortKey(row.Title), Logo = Logo(row, false) };
             snapshot.Movies.Add(movie); snapshot.ById[movie.Id] = movie;
         }
         foreach (var show in rows.Where(x => x.Row.SeriesTitle != null).GroupBy(x => x.Row.LibraryId + "|" + (x.Row.TmdbId?.ToString() ?? Fold(x.Row.SeriesTitle!))))
         {
             var best = show.Select(x => x.Row).OrderByDescending(x => x.Poster != null).ThenBy(x => x.Id).First();
             var name = best.TmdbId != null ? best.Title : best.SeriesTitle!;
-            var series = new Entry { Id = Ids.Series(show.Key), Type = "Series", Name = name, Row = best, StateKey = "s:" + show.Key, Overview = best.Overview, Sort = SortKey(name) };
+            var series = new Entry { Id = Ids.Series(show.Key), Type = "Series", Name = name, Row = best, StateKey = "s:" + show.Key, Overview = best.Overview, Sort = SortKey(name), Logo = Logo(best, true) };
             foreach (var part in show.GroupBy(x => x.Row.Season ?? (x.Row.Special ? 0 : 1)).OrderBy(x => x.Key))
             {
                 var season = new Entry { Id = Ids.Season(show.Key, part.Key), Type = "Season", Name = part.Key == 0 ? "Odcinki specjalne" : "Sezon " + part.Key, Row = best, StateKey = $"t:{show.Key}|{part.Key}", Series = series, Number = part.Key, Sort = part.Key.ToString("0000") };
@@ -329,6 +337,27 @@ public sealed class JellyfinCatalog(string connectionString)
         await Command(c, "INSERT OR REPLACE INTO tmdb_seasons(tmdb_id,season,language,data,fetched_utc)VALUES($t,$s,$l,$d,$n)", ("$t", tmdb), ("$s", season), ("$l", language), ("$d", JsonSerializer.Serialize(episodes)), ("$n", DateTime.UtcNow.ToString("O"))).ExecuteNonQueryAsync();
     }
 
+    /// <summary>Titles never asked about, and those that had no logo a month ago.</summary>
+    public async Task<List<(int Tmdb, bool Series)>> LogosToFetchAsync(string language, int limit)
+    {
+        var list = new List<(int, bool)>();
+        await using var c = await OpenAsync();
+        await using var r = await Command(c, """
+            SELECT m.tmdb_id,m.series_title IS NOT NULL AS series FROM media m
+            LEFT JOIN tmdb_logos g ON g.tmdb_id=m.tmdb_id AND g.series=(m.series_title IS NOT NULL) AND g.language=$l
+            WHERE m.kind='video' AND m.tmdb_id IS NOT NULL AND (g.url IS NULL OR (g.url='' AND g.fetched_utc<$old))
+            GROUP BY m.tmdb_id,series ORDER BY MAX(m.id) DESC LIMIT $n
+            """, ("$l", language), ("$old", DateTime.UtcNow.AddDays(-30).ToString("O")), ("$n", limit)).ExecuteReaderAsync();
+        while (await r.ReadAsync()) list.Add((r.GetInt32(0), r.GetInt32(1) == 1));
+        return list;
+    }
+
+    public async Task SaveLogoAsync(int tmdb, bool series, string language, string url)
+    {
+        await using var c = await OpenAsync();
+        await Command(c, "INSERT OR REPLACE INTO tmdb_logos(tmdb_id,series,language,url,fetched_utc)VALUES($t,$s,$l,$u,$n)", ("$t", tmdb), ("$s", series ? 1 : 0), ("$l", language), ("$u", url), ("$n", DateTime.UtcNow.ToString("O"))).ExecuteNonQueryAsync();
+    }
+
     public async Task RemoveOrphansAsync()
     {
         await using var c = await OpenAsync();
@@ -451,6 +480,14 @@ sealed class JellyfinDetailsWorker(JellyfinCatalog catalog, Database db, IServic
                             changed++;
                             await Task.Delay(200, stop);
                         }
+                    foreach (var (tmdb, series) in await catalog.LogosToFetchAsync(language, 100))
+                    {
+                        // No key or no connection: the next round tries again.
+                        if (await services.GetRequiredService<TmdbMetadata>().LogoAsync(tmdb, series, language, stop) is not { } logo) break;
+                        await catalog.SaveLogoAsync(tmdb, series, language, logo);
+                        changed++;
+                        await Task.Delay(100, stop);
+                    }
                     await catalog.RemoveOrphansAsync();
                     if (changed > 0) catalog.Invalidate();
                 }
