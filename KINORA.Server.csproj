@@ -8,7 +8,7 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <AssemblyName>kinora-server</AssemblyName>
     <RootNamespace>KINORA.Server</RootNamespace>
-    <Version>0.6.72</Version>
+    <Version>0.6.73</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
