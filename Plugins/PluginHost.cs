@@ -60,6 +60,18 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     }
     Task SaveChoiceAsync(string id, PluginChoice choice) => db.SetSettingAsync("plugin:" + id, JsonSerializer.Serialize(choice));
 
+    static int _builds;
+    /// <summary>The compiler needs a few hundred megabytes for a moment. Given back once no plugin has been built for a while.</summary>
+    static async Task<PluginInfo> BuildAsync(string folder, CancellationToken cancel)
+    {
+        try { return await Task.Run(() => PluginBuilder.Prepare(folder, cancel), cancel); }
+        finally
+        {
+            var mine = Interlocked.Increment(ref _builds);
+            _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => { if (mine == Volatile.Read(ref _builds)) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true); }, TaskScheduler.Default);
+        }
+    }
+
     static PluginState? State(string folder)
     {
         try { return JsonSerializer.Deserialize<PluginState>(File.ReadAllText(Path.Combine(folder, StateFile))); }
@@ -208,7 +220,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         {
             Directory.CreateDirectory(stage);
             await fill(stage);
-            var info = await Task.Run(() => PluginBuilder.Prepare(stage, cancel), cancel);
+            var info = await BuildAsync(stage, cancel);
             var id = Slug(info.Name);
             SaveState(stage, new(origin, Stamp(stage), info));
             var folder = Path.Combine(_root, id);
@@ -317,7 +329,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             await RefreshExampleAsync(folder, state);
             var stamp = Stamp(folder);
             if (state?.Info == null || state.Stamp != stamp || !File.Exists(Path.Combine(folder, state.Info.File)))
-                SaveState(folder, state = new(state?.Origin ?? LocalOrigin, stamp, await Task.Run(() => PluginBuilder.Prepare(folder, default))));
+                SaveState(folder, state = new(state?.Origin ?? LocalOrigin, stamp, await BuildAsync(folder, default)));
             var info = state.Info!;
             Directory.CreateDirectory(Path.Combine(folder, "data"));
             // Stays for a while: when the server dies now, the next start leaves this plugin off.

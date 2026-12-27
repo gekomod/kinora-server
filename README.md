@@ -38,6 +38,12 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.72 — edycja i usuwanie kont, mniej pamięci
+
+- Użytkownicy: nowe ikony „Edytuj” (nazwa, login, hasło) i „Usuń”. Usunięcie konta kasuje też jego historię i ulubione. Filmy zostają.
+- Import z Jellyfin nie zakłada od nowa konta, które usunięto lub któremu zmieniono login.
+- Serwer oddaje pamięć kilka sekund po zbudowaniu pluginów. Wcześniej potrafił ją trzymać bardzo długo.
+
 ## KINORA Server 0.6.70 — podmenu pluginów
 
 - Strony pluginów są w podmenu, które rozwija się po kliknięciu „Pluginy”.

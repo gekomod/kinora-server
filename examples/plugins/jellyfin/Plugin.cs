@@ -3,7 +3,7 @@
 using System.Net;
 using System.Text.Json;
 
-[Plugin("Import użytkowników z Jellyfin", "1.1", Author = "gekomod", Description = "Przenosi konta i historię oglądania. Stare hasła działają dalej: przy pierwszym logowaniu Kinora sprawdza je na starym serwerze. Zostaw plugin włączony, dopóki każdy się nie zaloguje.")]
+[Plugin("Import użytkowników z Jellyfin", "1.2", Author = "gekomod", Description = "Przenosi konta i historię oglądania. Stare hasła działają dalej: przy pierwszym logowaniu Kinora sprawdza je na starym serwerze. Zostaw plugin włączony, dopóki każdy się nie zaloguje.")]
 [Setting("address", "Adres serwera Jellyfin", Help = "Na przykład http://192.168.1.10:8096. Kinora musi się z nim połączyć. W Dockerze, we wspólnej sieci: http://nazwa-kontenera:8096.")]
 [Setting("key", "Klucz API", Kind = SettingKind.Secret, Help = "Jellyfin → Panel → Klucze API → dodaj nowy.")]
 [Setting("repeat", "Powtarzaj codziennie", Kind = SettingKind.Switch, Default = "false", Help = "Gdy ktoś jeszcze ogląda na starym serwerze. Nowsze wpisy w Kinorze zostają.")]
@@ -104,10 +104,13 @@ public class JellyfinImportPlugin : KinoraPlugin
         var shows = new Dictionary<string, (string? Tmdb, string? Imdb)>();
         await foreach (var show in ItemsAsync("includeItemTypes=Series", stop)) shows[Text(show, "Id") ?? ""] = Ids(show);
         var earlier = (before?.Rows ?? []).ToDictionary(r => r.Login);
+        var present = (await Kinora.GetUsersAsync()).Select(u => u.Login).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var (rows, missing, changed) = (new List<Row>(), new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase), false);
         foreach (var account in accounts)
         {
             if (account.Disabled) { rows.Add(new(account.Name, "pominięto, konto jest zablokowane na starym serwerze", 0, 0)); continue; }
+            // Imported before and gone since: the administrator removed it or gave it another login.
+            if (earlier.GetValueOrDefault(account.Name) is { } known && !known.Note.StartsWith("pominięto") && !present.Contains(account.Name)) { rows.Add(known with { Note = "konto usunięto w Kinorze albo ma teraz inny login", Missing = 0 }); continue; }
             bool added;
             try { added = await Kinora.AddUserAsync(account.Name, account.Name, account.Folders); }
             catch (Exception e) when (!stop.IsCancellationRequested) { rows.Add(new(account.Name, "pominięto. " + e.Message, 0, 0)); continue; }

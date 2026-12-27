@@ -343,9 +343,11 @@
   <div class="row"><button class="pill main" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
 </form></dialog>
 <dialog id="password" class="dialog small" aria-labelledby="pwTitle"><form class="dialog-body stack" id="pwForm">
-  <h2 class="big sub" id="pwTitle">Nowe hasło</h2>
-  <label class="field">Hasło, min. 12 znaków<input id="pwNew" type="password" required minlength="12" autocomplete="new-password"></label>
-  <p class="muted small">Konto zostanie wylogowane ze wszystkich urządzeń.</p>
+  <h2 class="big sub" id="pwTitle">Edytuj konto</h2>
+  <label class="field">Nazwa profilu<input id="pwName" required maxlength="80" autocomplete="off"></label>
+  <label class="field">Login<input id="pwLogin" required maxlength="64" autocomplete="off"></label>
+  <label class="field">Nowe hasło, min. 12 znaków<input id="pwNew" type="password" minlength="12" autocomplete="new-password" placeholder="Zostaw puste, aby nie zmieniać"></label>
+  <p class="muted small">Zmiana hasła wyloguje to konto z pozostałych urządzeń.</p>
   <p id="pwMsg" class="err" role="alert"></p>
   <div class="row"><button class="pill main" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
 </form></dialog>
