@@ -8,8 +8,9 @@ using Microsoft.Data.Sqlite;
 
 namespace KINORA.Server;
 
+/// <summary>Uneven: MPEG-4 video whose frames have no proper times (null: not checked yet). Some TVs stutter on it without reporting an error.</summary>
 public sealed record ProbeStream(int Index, string Type, string? Codec, string? Language, string? Title, int? Width, int? Height,
-    string? Range, int? BitDepth, int? Channels, string? Layout, string? Profile, bool Default, bool Forced);
+    string? Range, int? BitDepth, int? Channels, string? Layout, string? Profile, bool Default, bool Forced, bool? Uneven = null);
 /// <summary>Container is what the file really is (mkv, avi, mp4…), whatever its name says; "" when it cannot be read, null when read by a version that did not record it.</summary>
 public sealed record ProbeData(double Duration, List<ProbeStream> Streams, string? Container = null);
 public sealed record SeasonEpisode(int Number, string? Name, string? Overview, string? Still, int? Runtime);
@@ -269,7 +270,7 @@ public sealed class JellyfinCatalog(string connectionString)
     {
         var list = new List<(long, string)>();
         await using var c = await OpenAsync();
-        await using var r = await Command(c, "SELECT m.id,m.path FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE m.kind='video' AND (p.media_id IS NULL OR json_extract(p.data,'$.Container') IS NULL) ORDER BY m.id LIMIT $l", ("$l", limit)).ExecuteReaderAsync();
+        await using var r = await Command(c, "SELECT m.id,m.path FROM media m LEFT JOIN media_probe p ON p.media_id=m.id AND p.size_bytes=m.size_bytes AND p.modified_utc=m.modified_utc WHERE m.kind='video' AND (p.media_id IS NULL OR json_extract(p.data,'$.Container') IS NULL OR p.data LIKE '%mpeg4%' AND EXISTS(SELECT 1 FROM json_each(p.data,'$.Streams') s WHERE json_extract(s.value,'$.Type')='Video' AND json_extract(s.value,'$.Codec') LIKE '%mpeg4%' AND json_extract(s.value,'$.Uneven') IS NULL)) ORDER BY m.id LIMIT $l", ("$l", limit)).ExecuteReaderAsync();
         while (await r.ReadAsync()) list.Add((r.GetInt64(0), r.GetString(1)));
         return list;
     }
@@ -351,9 +352,28 @@ public static class FileDetails
                         type == "Video" ? Range(s) : null, type == "Video" ? pixel.Contains("p10") ? 10 : pixel.Contains("p12") ? 12 : 8 : null,
                         Num(s, "channels"), Str(s, "channel_layout"), Str(s, "profile"), Flag(flags, "default"), Flag(flags, "forced")));
                 }
+            var video = streams.FindIndex(IsMpeg4);
+            if (video >= 0) streams[video] = streams[video] with { Uneven = await UnevenAsync(path, streams[video].Index, cancel) };
             return new(duration, streams, Container(Str(format, "format_name")));
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested) { return new(0, [], ""); }
+    }
+
+    static bool IsMpeg4(ProbeStream s) => s.Type == "Video" && s.Codec?.Contains("mpeg4") == true;
+    /// <summary>Read by a server that did not check the frames yet.</summary>
+    public static bool Outdated(ProbeData data) => data.Streams.Any(s => IsMpeg4(s) && s.Uneven == null);
+
+    /// <summary>DivX and Xvid files often keep two frames in one packet followed by an empty one, and AVI has no times for reordered frames. The first 20 seconds tell.</summary>
+    static async Task<bool> UnevenAsync(string path, int index, CancellationToken cancel)
+    {
+        try
+        {
+            var (_, output, _) = await LowPriority.RunAsync("ffprobe", ["-v", "error", "-select_streams", index.ToString(), "-read_intervals", "%+20", "-show_entries", "packet=pts_time,size", "-of", "csv=p=0", path], TimeSpan.FromSeconds(30), cancel);
+            var packets = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => l.Split(',')).Where(p => p.Length >= 2).ToList();
+            var bad = packets.Count(p => p[0] is "N/A" or "" || int.TryParse(p[1], out var size) && size < 20);
+            return bad > packets.Count * 0.02;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested) { return false; }
     }
 
     static string Container(string? format) => format?.Split(',')[0] switch { "matroska" => "mkv", "mov" => "mp4", "mpegts" => "ts", "asf" => "wmv", "mpeg" => "mpg", var x => x ?? "" };

@@ -367,7 +367,7 @@ static class JellyfinApi
         async Task<Entry?> FileOf(string id) => (await catalog.GetAsync()).ById.GetValueOrDefault(Ids.Clean(id)) is { Type: "Movie" or "Episode" } e && File.Exists(e.Row.Path) ? e : null;
         async Task EnsureProbe(Entry e)
         {
-            if (e.Probe != null || e.Type is not ("Movie" or "Episode")) return;
+            if (e.Probe is { } known && !FileDetails.Outdated(known) || e.Type is not ("Movie" or "Episode")) return;
             e.Probe = await FileDetails.ReadAsync(e.Row.Path);
             if (e.Probe.Duration > 0) e.Ticks = (long)(e.Probe.Duration * JellyfinCatalog.TicksPerSecond);
             await catalog.SaveProbeAsync(e.Row.Id, e.Probe);
@@ -628,7 +628,7 @@ static class JellyfinApi
             var o = new Dictionary<string, object> { ["Index"] = s.Index, ["Type"] = s.Type, ["IsExternal"] = false, ["IsDefault"] = s.Default, ["IsForced"] = s.Forced, ["DisplayTitle"] = TrackTitle(s) };
             void Set(string key, object? value) { if (value != null) o[key] = value; }
             Set("Codec", s.Codec); Set("Language", Three(s.Language)); Set("Title", s.Title); Set("Profile", s.Profile);
-            Set("Width", s.Width); Set("Height", s.Height); Set("VideoRangeType", s.Range); Set("BitDepth", s.BitDepth); Set("Channels", s.Channels); Set("ChannelLayout", s.Layout);
+            Set("Width", s.Width); Set("Height", s.Height); Set("VideoRangeType", s.Range); Set("BitDepth", s.BitDepth); Set("UnevenFrames", s.Uneven == true ? true : null); Set("Channels", s.Channels); Set("ChannelLayout", s.Layout);
             if (s.Type == "Subtitle") { var text = TextSubtitles.Contains(s.Codec ?? ""); o["IsTextSubtitleStream"] = text; o["SupportsExternalStream"] = text; }
             return o;
         }

@@ -99,4 +99,10 @@ sleep 3; wait_up
 [ "$(docker inspect -f '{{.RestartCount}} {{.State.Running}}' $name)" = "0 true" ]
 for _ in $(seq 20); do as $plugins | python3 -c "import json,sys;sys.exit(not any(p['id']=='testowy' and p['running'] for p in json.load(sys.stdin)['items']))" && break; sleep 1; done
 as $plugins | python3 -c "import json,sys;assert any(p['id']=='testowy' and p['running'] for p in json.load(sys.stdin)['items'])"
+# Dwa filmy MPEG-4: AVI z przestawionymi klatkami bez czasów oraz ten sam obraz z poprawnymi czasami.
+for f in Nierowny:1998:avi Rowny:1999:matroska; do IFS=: read -r n y format <<< "$f"
+  mkdir "$media/.nowy"; docker exec $name sh -c "ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -t 30 -c:v mpeg4 -bf 2 -f $format /tmp/$n && cat /tmp/$n && rm /tmp/$n" > "$media/.nowy/Film $n ($y).${format/matroska/mkv}"
+  mv "$media/.nowy" "$media/Film $n ($y)"; done
+post "/api/v1/libraries/$id/scan" '{}'; echo
+python3 "$(dirname "$0")/docker-test-media.py" $url $name mpeg4
 echo "Obraz działa: $version"
