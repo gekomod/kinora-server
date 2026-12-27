@@ -33,6 +33,15 @@ public sealed record Playback(string User, string Device, MediaItem Media, TimeS
 /// <summary>When: the last time it was watched. Without it the title is marked as watched, but does not appear in the history.</summary>
 public sealed record WatchedItem(long MediaId, bool Completed, TimeSpan Position, DateTime? When);
 
+/// <summary>PasswordPending: the account was added by a plugin and nobody has signed in yet.</summary>
+public sealed record UserInfo(string Login, string Name, bool IsAdmin, bool Enabled, bool PasswordPending, DateTime? LastLogin);
+
+/// <summary>Action is empty when the page opens, otherwise the data-action of the clicked button. Values holds the named fields of the form around it.</summary>
+public sealed record PageRequest(string Action, IReadOnlyDictionary<string, string> Values)
+{
+    public string this[string field] => Values.GetValueOrDefault(field, "");
+}
+
 public sealed record ServerError(string Category, string Title, string? Detail);
 
 /// <summary>What the server offers to a plugin.</summary>
@@ -50,6 +59,7 @@ public interface IKinora
     Task<IReadOnlySet<long>> GetWatchedAsync(string? user = null);
     /// <summary>Asks TMDB with the key and language of the server, for example "tv/1399/season/1". Null when TMDB has no such page.</summary>
     Task<System.Text.Json.JsonElement?> TmdbAsync(string path, CancellationToken stop = default);
+    Task<IReadOnlyList<UserInfo>> GetUsersAsync();
     /// <summary>Adds an ordinary account without a password: CheckPasswordAsync of this plugin decides about the first sign-in. False when the login is taken.
     /// Libraries: names of the only ones the account may see; null for all.</summary>
     Task<bool> AddUserAsync(string login, string name, IReadOnlyCollection<string>? libraries = null);
@@ -74,5 +84,8 @@ public abstract class KinoraPlugin
     public virtual Task OnErrorAsync(ServerError error, CancellationToken stop) => Task.CompletedTask;
     /// <summary>Asked only about accounts this plugin added, until the first right password: the server then keeps it. Has 15 seconds and may run at the same time as other calls.</summary>
     public virtual Task<bool> CheckPasswordAsync(string login, string password, CancellationToken stop) => Task.FromResult(false);
+    /// <summary>Optional: a page of the plugin in the panel. Returns HTML and is asked again after every click on a button with data-action.
+    /// Encode titles, names and other foreign text with WebUtility.HtmlEncode. Has 30 seconds and may run at the same time as other calls.</summary>
+    public virtual Task<string> PageAsync(PageRequest request, CancellationToken stop) => Task.FromResult("");
     public virtual Task OnTimerAsync(CancellationToken stop) => Task.CompletedTask;
 }

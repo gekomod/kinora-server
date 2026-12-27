@@ -38,6 +38,13 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.69 — własne strony pluginów
+
+- Plugin może mieć własną stronę w panelu. Otworzysz ją z menu albo przyciskiem „Otwórz” na stronie Pluginy.
+- „Import użytkowników z Jellyfin” ma już swoją: kto się zalogował, co przeniesiono, czego brakuje i przycisk „Importuj teraz”.
+- Gdy Jellyfin nie odpowiada, plugin podaje powód i podpowiedź dla Dockera.
+- Użytkownicy: małe ikony z podpisem po najechaniu zamiast dużych przycisków.
+
 ## KINORA Server 0.6.68 — przenosiny z Jellyfin
 
 - Plugin „Import użytkowników z Jellyfin”: przenosi konta, obejrzane filmy i odcinki oraz miejsca, w których ktoś przerwał.

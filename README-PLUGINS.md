@@ -42,6 +42,7 @@ Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), 
 | `OnPlaybackStartedAsync`, `OnPlaybackStoppedAsync` | gdy aplikacja zgłosi początek i koniec. Nagle wyłączony telewizor może nie zgłosić końca |
 | `OnErrorAsync` | błąd serwera w Dzienniku |
 | `CheckPasswordAsync` | pierwsze logowanie na konto dodane przez ten plugin; ma 15 sekund i może działać równolegle z innymi. Od 0.6.68 |
+| `PageAsync` | nieobowiązkowa strona pluginu w panelu, opis niżej. Od 0.6.69 |
 | `OnTimerAsync` | co `Every`, najczęściej co 10 sekund |
 
 Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa dalej. Długie prace przerywaj, gdy `stop` zostanie anulowany.
@@ -51,6 +52,7 @@ Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa 
 - `Setting("klucz")`, `IsOn("klucz")` – ustawienia z panelu. Rodzaje pól: `Text`, `Secret`, `Number`, `Switch`.
 - `GetMediaAsync()` – filmy i odcinki w bibliotece. `Added` to data pliku, a nie dodania do biblioteki.
 - `GetWatchedAsync("login")` – numery obejrzanych filmów i odcinków; bez loginu: obejrzanych przez kogokolwiek. Od 0.6.65.
+- `GetUsersAsync()` – konta: login, nazwa, czy czeka na pierwsze logowanie. Od 0.6.69.
 - `AddUserAsync("login", "nazwa")` – nowe konto bez hasła. Pierwsze hasło sprawdza `CheckPasswordAsync`, a serwer je zapamiętuje. Od 0.6.68.
 - `AddWatchedAsync("login", obejrzane, "skąd")` – dopisuje obejrzane i historię. Nowsze wpisy w Kinorze zostają. Od 0.6.68.
 - `TmdbAsync("tv/1399")` – odpowiedź TMDB w języku serwera, z kluczem serwera. Od 0.6.65.
@@ -58,6 +60,29 @@ Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa 
 - `Http` – klient HTTP z limitem 30 sekund.
 - `DataFolder` – folder na własne pliki; zostaje po aktualizacji pluginu.
 - `ServerName`, `ServerVersion`.
+
+## Własna strona
+
+Plugin, który nadpisze `PageAsync`, dostaje stronę w panelu: pozycję w menu i przycisk „Otwórz”. Zwróć samą treść HTML:
+
+```csharp
+public override Task<string> PageAsync(PageRequest request, CancellationToken stop)
+{
+    if (request.Action == "zapisz") _imie = request["imie"];
+    return Task.FromResult($"""
+        <form class="card pad row">
+          <label class="field">Imię<input name="imie" required value="{WebUtility.HtmlEncode(_imie)}"></label>
+          <button class="pill main" data-action="zapisz">Zapisz</button>
+        </form>
+        """);
+}
+```
+
+- Kliknięcie przycisku z `data-action` wywołuje `PageAsync` ponownie, z polami formularza, w którym leży przycisk. Panel pokazuje nową treść.
+- `data-refresh="5"` na dowolnym elemencie odświeża stronę co 5 sekund, na przykład podczas długiej pracy.
+- Działają style panelu: `card`, `pad`, `row`, `stack`, `pill`, `pill main`, `field`, `t` (tabela), `muted`, `small`, `err`, `accent`.
+- Obcy tekst (tytuły, nazwy, odpowiedzi serwerów) przepuść przez `WebUtility.HtmlEncode` z `System.Net`.
+- Strona działa w osobnej ramce bez dostępu do panelu i sesji administratora. Rozmawia tylko ze swoim pluginem.
 
 ## Biblioteki
 

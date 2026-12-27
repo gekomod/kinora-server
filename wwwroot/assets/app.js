@@ -91,15 +91,15 @@ const ICON = {
   log: 'M5 6h14M5 12h14M5 18h9', settings: 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h4c2 0 2-3 2-3 0-5-4-9-9-9zM7 11h1M10 7h1M15 7h1',
   scan: 'M20 12a8 8 0 1 1-3-6M20 3v5h-5', backup: 'M12 4v11M7 11l5 5 5-5M5 20h14', power: 'M12 3v8M7 6a8 8 0 1 0 10 0', folder: 'M3 6h7l2 3h9v10H3z'
 };
-const TITLE = { dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
+const TITLE = { plugin: 'Plugin', dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
 const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
 $('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
-const LOAD = {};
+const LOAD = {}; let pageId = '', pageTimer;
 function openView() {
   if (!me) return;
-  const name = location.hash.slice(1); const changed = view !== name; view = TITLE[name] ? name : 'dash';
+  const [name, id] = location.hash.slice(1).split(':'); const changed = view !== name || pageId !== (id || ''); view = TITLE[name] ? name : 'dash'; pageId = id || ''; clearTimeout(pageTimer);
   document.querySelectorAll('.page').forEach(p => { p.hidden = p.id !== view; });
-  document.querySelectorAll('#rail a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + view ? 'page' : 'false'));
+  document.querySelectorAll('#rail a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + view + (pageId && ':' + pageId) ? 'page' : 'false'));
   document.title = TITLE[view] + ' – Kinora';
   $('#rail').classList.remove('open'); $('#railToggle').setAttribute('aria-expanded', 'false');
   if (changed) { notice(''); askDone?.(false); scrollTo({ top: 0 }); }
@@ -144,7 +144,7 @@ async function start() {
   try { const who = await api('/me'); if (who.role !== 'admin') return showMine(who); me = await api('/admin/me'); } catch { sessionStorage.removeItem(TOKEN); return showLogin(); }
   $('#gate').hidden = true; $('#setup').hidden = true; $('#app').hidden = false;
   $('#avatar').textContent = (me.displayName || me.username).charAt(0).toUpperCase(); $('#accountName').textContent = me.displayName || me.username;
-  openView(); status();
+  openView(); if (view !== 'plugins') api('/admin/plugins').then(d => { plugs = d.items; pageLinks(); }).catch(() => {}); status();
 }
 async function status() {
   if (!me) return; const o = $('#online');
@@ -228,9 +228,11 @@ $('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/te
 
 /* ---------- users ---------- */
 const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null;
+const TOOLS = { hist: 'M12 4a8 8 0 1 1-7.4 5M4 4v5h5M12 8v4l3 2', password: ICON.keys, access: 'M4 5h16v14H4zM10 9l5 3-5 3z', block: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z', open: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z' };
+const tool = (act, x, label, look = act) => `<button class="tool" data-act="${act}" data-id="${x.id}" data-name="${esc(x.displayName)}" data-on="${x.enabled ? '' : '1'}" data-tip="${label}" aria-label="${label}: ${esc(x.displayName)}">${icon(TOOLS[look])}</button>`;
 LOAD.users = async () => {
   const [u] = await Promise.all([api('/admin/users'), loadHistory()]);
-  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="row"><button class="pill" data-act="hist" data-id="${x.id}" data-name="${esc(x.displayName)}">Historia</button><button class="pill" data-act="password" data-id="${x.id}" data-name="${esc(x.displayName)}">Hasło</button>${x.role === 'admin' ? '' : `<button class="pill" data-act="access" data-id="${x.id}" data-name="${esc(x.displayName)}">Biblioteki</button>`}${x.id === me.userId ? '' : `<button class="pill" data-act="toggle" data-id="${x.id}" data-on="${x.enabled ? '' : '1'}">${x.enabled ? 'Zablokuj' : 'Odblokuj'}</button>`}</div></div>`).join('');
+  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="tools">${tool('hist', x, 'Historia')}${tool('password', x, 'Hasło')}${x.role === 'admin' ? '' : tool('access', x, 'Biblioteki')}${x.id === me.userId ? '' : tool('toggle', x, x.enabled ? 'Zablokuj' : 'Odblokuj', x.enabled ? 'block' : 'open')}</div></div>`).join('');
 };
 async function loadHistory() {
   const h = await api('/admin/activity/history?limit=100' + (histUser ? '&userId=' + histUser.id : ''));
@@ -561,8 +563,8 @@ public class MojPlugin : KinoraPlugin
     }
 }`;
 LOAD.plugins = async () => {
-  const d = await api('/admin/plugins'); plugs = d.items; $('#plFolder').textContent = d.folder;
-  $('#plList').innerHTML = plugs.map((p, i) => `<div class="card item"><div class="txt"><h3>${esc(p.name)}</h3><p class="muted small">${[p.version && 'wersja ' + esc(p.version), p.author && 'autor: ' + esc(p.author)].filter(Boolean).join(' · ')}</p>${p.description ? `<p>${esc(p.description)}</p>` : ''}<p class="small pre ${p.error ? 'err' : p.running ? 'accent' : 'muted'}">${p.error ? esc(p.error) : p.running ? 'Działa' : p.isNew ? 'Nowy folder. Serwer zbuduje plugin przy włączeniu.' : p.enabled ? 'Uruchamia się' : 'Wyłączony'}</p></div><span class="row"><button class="pill ${p.enabled ? '' : 'main'}" data-act="toggle" data-i="${i}">${p.enabled ? 'Wyłącz' : 'Włącz'}</button>${p.settings?.length ? `<button class="pill" data-act="config" data-i="${i}">Ustawienia</button>` : ''}${p.source ? `<button class="pill" data-act="update" data-i="${i}">Aktualizuj</button>` : ''}<button class="pill" data-act="remove" data-i="${i}">Usuń</button></span></div>`).join('') || '<p class="card empty">Nie masz jeszcze żadnych pluginów.</p>';
+  const d = await api('/admin/plugins'); plugs = d.items; $('#plFolder').textContent = d.folder; pageLinks();
+  $('#plList').innerHTML = plugs.map((p, i) => `<div class="card item"><div class="txt"><h3>${esc(p.name)}</h3><p class="muted small">${[p.version && 'wersja ' + esc(p.version), p.author && 'autor: ' + esc(p.author)].filter(Boolean).join(' · ')}</p>${p.description ? `<p>${esc(p.description)}</p>` : ''}<p class="small pre ${p.error ? 'err' : p.running ? 'accent' : 'muted'}">${p.error ? esc(p.error) : p.running ? 'Działa' : p.isNew ? 'Nowy folder. Serwer zbuduje plugin przy włączeniu.' : p.enabled ? 'Uruchamia się' : 'Wyłączony'}</p></div><span class="row"><button class="pill ${p.enabled ? '' : 'main'}" data-act="toggle" data-i="${i}">${p.enabled ? 'Wyłącz' : 'Włącz'}</button>${p.page ? `<a class="pill main" href="#plugin:${esc(p.id)}">Otwórz</a>` : ''}${p.settings?.length ? `<button class="pill" data-act="config" data-i="${i}">Ustawienia</button>` : ''}${p.source ? `<button class="pill" data-act="update" data-i="${i}">Aktualizuj</button>` : ''}<button class="pill" data-act="remove" data-i="${i}">Usuń</button></span></div>`).join('') || '<p class="card empty">Nie masz jeszcze żadnych pluginów.</p>';
   $('#plReady').innerHTML = d.examples.filter(x => !plugs.some(p => p.name === x.name)).map(x => `<div class="row between"><span><b>${esc(x.name)}</b><br><span class="muted small">${esc(x.description)}</span></span><button class="pill" data-act="ready" data-id="${esc(x.id)}">Dodaj</button></div>`).join('');
 };
 const plugUrl = p => '/admin/plugins/' + encodeURIComponent(p.id);
@@ -583,6 +585,32 @@ $('#plcForm').onsubmit = async e => {
   try { const r = await api('/admin/plugins/' + encodeURIComponent(e.target.dataset.id) + '/settings', { method: 'PUT', body }); if (r.error) $('#plcMsg').textContent = r.error; else { $('#plConfig').close(); notice('Zapisano.'); } }
   catch (x) { $('#plcMsg').textContent = x.message; } finally { b.disabled = false; load(true); }
 };
+/* A page written by a plugin. It lives in a frame without access to the panel, and can only ask its own plugin. */
+function pageLinks() {
+  document.querySelectorAll('#rail .sub-link').forEach(a => a.remove());
+  $('#rail a[href="#plugins"]').insertAdjacentHTML('afterend', plugs.filter(p => p.page).map(p => `<a class="sub-link" href="#plugin:${esc(p.id)}" aria-current="${view === 'plugin' && pageId === p.id ? 'page' : 'false'}"><span>${esc(p.name)}</span></a>`).join(''));
+}
+const FRAME = `<script>(()=>{
+const send=m=>parent.postMessage({kinora:1,...m},'*'),size=()=>send({height:Math.ceil(document.documentElement.getBoundingClientRect().height)});
+document.addEventListener('submit',e=>e.preventDefault());
+document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;e.preventDefault();const values={};if(b.form){if(!b.form.reportValidity())return;new FormData(b.form).forEach((v,k)=>{if(typeof v==='string')values[k]=v})}if(b.name)values[b.name]=b.value;b.disabled=true;send({action:b.dataset.action,values})});
+addEventListener('DOMContentLoaded',()=>{new ResizeObserver(size).observe(document.documentElement);size()});
+})()<\/script>`;
+async function openPage(action = '', values = {}) {
+  const id = pageId; clearTimeout(pageTimer);
+  try {
+    const r = await post(`/admin/plugins/${encodeURIComponent(id)}/page`, { action, values }); if (view !== 'plugin' || pageId !== id) return;
+    $('#ppTitle').textContent = r.name; $('#ppMsg').textContent = ''; document.title = r.name + ' – Kinora';
+    $('#ppFrame').srcdoc = `<!doctype html><html lang="pl" data-theme="${esc(document.documentElement.dataset.theme || '')}"><head><meta charset="utf-8"><base target="_blank"><link rel="stylesheet" href="${location.origin}/assets/app.css"><style>html,body{background:transparent;min-height:0}</style>${FRAME}</head><body>${r.html}</body></html>`;
+    const again = +/\sdata-refresh="(\d+)"/.exec(r.html)?.[1]; if (again) pageTimer = setTimeout(() => openPage(), Math.max(2, again) * 1000);
+  } catch (x) { if (view === 'plugin' && pageId === id) { $('#ppMsg').textContent = x.message; if (action) $('#ppFrame').srcdoc = $('#ppFrame').srcdoc; } }
+}
+LOAD.plugin = () => { if ($('#ppFrame').dataset.id !== pageId) { $('#ppFrame').dataset.id = pageId; $('#ppFrame').srcdoc = ''; $('#ppTitle').textContent = 'Plugin'; } return openPage(); };
+addEventListener('message', e => {
+  if (e.source !== $('#ppFrame').contentWindow || !e.data?.kinora || view !== 'plugin') return;
+  if (e.data.height) $('#ppFrame').style.height = Math.min(20000, Math.max(80, +e.data.height || 0)) + 'px';
+  else if (typeof e.data.action === 'string') openPage(e.data.action, Object.fromEntries(Object.entries(e.data.values || {}).map(([k, v]) => [k, String(v)])));
+});
 $('#plAdd').onclick = () => { $('#plMsg').textContent = ''; $('#plUrlForm').reset(); $('#plFileForm').reset(); $('#plInstall').showModal(); };
 async function plugInstall(btn, fn) {
   const m = $('#plMsg'); m.className = 'pre muted'; m.textContent = 'Budowanie pluginu…'; btn.disabled = true;
