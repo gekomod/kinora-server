@@ -90,7 +90,7 @@ sealed class Transcoder(string dataDir, Database db, EventLogStore events, ILogg
     public async Task<(Job? Job, string? Refusal)> OpenAsync(Entry e, TranscodeRequest r, long userId, string deviceKey, string device)
     {
         var settings = await SettingsAsync();
-        if (!settings.Enabled) return (null, "Przetwarzanie wideo jest wyłączone w panelu, w zakładce Kodeki.");
+        if (!settings.Enabled) return (null, "Przetwarzanie wideo jest wyłączone w panelu, w zakładce „Kodeki / Transkodowanie”.");
         if (!(await CodecReport.Tools.GetAsync()).Available) return (null, "Na serwerze nie ma FFmpeg.");
         var video = e.Probe?.Streams.FirstOrDefault(s => s.Type == "Video");
         if (video == null || e.Probe!.Duration <= 0) return (null, "Pliku nie da się odczytać.");
@@ -98,7 +98,7 @@ sealed class Transcoder(string dataDir, Database db, EventLogStore events, ILogg
         foreach (var old in _jobs.Values.Where(j => j.DeviceKey == deviceKey)) await CloseAsync(old);
 
         var copy = CanCopy(video, r, e.Probe.Container);
-        if (!copy && _jobs.Values.Count(j => j.Running && !j.CopyVideo) >= settings.Limit) return (null, $"Serwer przetwarza już {settings.Limit} filmy naraz. Limit zmienisz w zakładce Kodeki.");
+        if (!copy && _jobs.Values.Count(j => j.Running && !j.CopyVideo) >= settings.Limit) return (null, $"Serwer przetwarza już {settings.Limit} filmy naraz. Limit zmienisz w zakładce „Kodeki / Transkodowanie”.");
         var tracks = e.Probe.Streams.Where(s => s.Type == "Audio").ToList();
         var audio = tracks.FirstOrDefault(s => s.Index == r.AudioIndex) ?? tracks.FirstOrDefault(s => s.Default) ?? tracks.FirstOrDefault();
         var threads = Math.Clamp(Environment.ProcessorCount / settings.Limit, 2, 8);

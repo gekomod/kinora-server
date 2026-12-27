@@ -1,0 +1,64 @@
+// Everything a plugin may rely on. Keep it stable: plugins of other people are built against it.
+namespace Kinora.Plugins;
+
+/// <summary>Describes the plugin. The panel reads it without running the plugin.</summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class PluginAttribute(string name, string version) : Attribute
+{
+    public string Name { get; } = name;
+    public string Version { get; } = version;
+    public string Author { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+public enum SettingKind { Text, Secret, Number, Switch }
+
+/// <summary>One field of the settings form in the panel. A switch holds "true" or "false".</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+public sealed class SettingAttribute(string key, string label) : Attribute
+{
+    public string Key { get; } = key;
+    public string Label { get; } = label;
+    public string Help { get; set; } = "";
+    public string Default { get; set; } = "";
+    public SettingKind Kind { get; set; } = SettingKind.Text;
+}
+
+/// <summary>Type is "movie" or "episode". For an episode Title is the name of the episode.</summary>
+public sealed record MediaItem(long Id, string Type, string Title, string? SeriesTitle, int? Season, int? Episode, int? Year, string? Overview, string? Poster,
+    string[] Genres, double? Rating, int? TmdbId, string? ImdbId, string Library, string Path, long SizeBytes, TimeSpan? Duration, DateTime Added);
+
+public sealed record Playback(string User, string Device, MediaItem Media, TimeSpan Position, bool Completed);
+
+public sealed record ServerError(string Category, string Title, string? Detail);
+
+/// <summary>What the server offers to a plugin.</summary>
+public interface IKinora
+{
+    string ServerName { get; }
+    string ServerVersion { get; }
+    /// <summary>A folder of its own; it stays after an update of the plugin.</summary>
+    string DataFolder { get; }
+    HttpClient Http { get; }
+    string Setting(string key);
+    bool IsOn(string key);
+    Task<IReadOnlyList<MediaItem>> GetMediaAsync();
+    /// <summary>Writes to the log in the panel.</summary>
+    Task LogAsync(string title, string? detail = null, bool warning = false);
+}
+
+/// <summary>Base class of a plugin. Calls come one at a time; an exception goes to the log and the plugin keeps working.</summary>
+public abstract class KinoraPlugin
+{
+    public IKinora Kinora { get; internal set; } = null!;
+    /// <summary>How often OnTimerAsync runs, at least every 10 seconds. Null: never.</summary>
+    public virtual TimeSpan? Every => null;
+    public virtual Task StartAsync(CancellationToken stop) => Task.CompletedTask;
+    /// <summary>Has 5 seconds. Work left running outlives the plugin until the server restarts.</summary>
+    public virtual Task StopAsync() => Task.CompletedTask;
+    public virtual Task OnMediaAddedAsync(IReadOnlyList<MediaItem> added, CancellationToken stop) => Task.CompletedTask;
+    public virtual Task OnPlaybackStartedAsync(Playback playback, CancellationToken stop) => Task.CompletedTask;
+    public virtual Task OnPlaybackStoppedAsync(Playback playback, CancellationToken stop) => Task.CompletedTask;
+    public virtual Task OnErrorAsync(ServerError error, CancellationToken stop) => Task.CompletedTask;
+    public virtual Task OnTimerAsync(CancellationToken stop) => Task.CompletedTask;
+}

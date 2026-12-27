@@ -67,6 +67,8 @@ input::placeholder,textarea::placeholder{color:#8d89aa}
 .bar.hot i{background:var(--warn)}
 .bar.busy i{width:35%;animation:slide 1.4s ease-in-out infinite alternate}
 @keyframes slide{to{transform:translateX(186%)}}
+input[type=file]{padding-top:9px}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .code{display:block;padding:12px 14px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
 
 /* header */

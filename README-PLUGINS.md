@@ -1,0 +1,59 @@
+# Pluginy KINORA Server
+
+Plugin dodaje serwerowi nowe funkcje. To kod C#, który serwer sam buduje do pliku DLL. Nie potrzebujesz .NET SDK ani restartu serwera.
+
+> **Plugin działa z prawami serwera.** Ma dostęp do kont, kluczy i plików, których używa serwer. Dodawaj tylko pluginy, którym ufasz. Filmy przed zmianą chroni `:ro` przy folderze w `docker-compose.yml`.
+
+## Dodawanie
+
+Panel → **Pluginy** → **Dodaj plugin**:
+
+- **adres na GitHubie:** `https://github.com/autor/plugin` albo folder w repozytorium: `https://github.com/autor/repo/tree/main/folder`. Przycisk „Aktualizuj” pobiera później nowszą wersję;
+- **plik** `.cs`, `.zip` z kodem albo gotowy `.dll` (lub `.zip` z bibliotekami);
+- **ręcznie:** folder z plikami w `plugins/` w folderze danych. Musi go móc czytać i zapisywać użytkownik kontenera (1000:1000).
+
+Nowy plugin jest wyłączony, dopóki go nie włączysz. Jeśli serwer padnie przy uruchamianiu pluginu, następnym razem wstanie bez niego.
+
+## Pierwszy plugin
+
+```csharp
+[Plugin("Mój plugin", "1.0", Author = "Ja", Description = "Zapisuje nowe filmy w dzienniku.")]
+[Setting("prefix", "Tekst przed tytułem", Default = "Nowy film")]
+public class MojPlugin : KinoraPlugin
+{
+    public override async Task OnMediaAddedAsync(IReadOnlyList<MediaItem> added, CancellationToken stop)
+    {
+        foreach (var film in added) await Kinora.LogAsync(Kinora.Setting("prefix"), film.Title);
+    }
+}
+```
+
+W pluginie musi być dokładnie jedna klasa, która dziedziczy po `KinoraPlugin` i ma atrybut `[Plugin]`. Nazwa pluginu jest jego identyfikatorem: ta sama nazwa oznacza aktualizację. Najczęstsze `using` (`System`, `System.Linq`, `System.Net.Http.Json`, `Kinora.Plugins` i podobne) są dodane.
+
+Pełny przykład: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
+
+## Co można nadpisać
+
+| Metoda | Kiedy |
+|---|---|
+| `StartAsync` | włączenie, start serwera, zapis ustawień; ma 30 sekund |
+| `StopAsync` | wyłączenie; ma 5 sekund |
+| `OnMediaAddedAsync` | po skanowaniu, lista nowych filmów i odcinków. Plik przeniesiony lub o zmienionej nazwie też jest nowy |
+| `OnPlaybackStartedAsync`, `OnPlaybackStoppedAsync` | gdy aplikacja zgłosi początek i koniec. Nagle wyłączony telewizor może nie zgłosić końca |
+| `OnErrorAsync` | błąd serwera w Dzienniku |
+| `OnTimerAsync` | co `Every`, najczęściej co 10 sekund |
+
+Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa dalej. Długie prace przerywaj, gdy `stop` zostanie anulowany.
+
+## Co daje `Kinora`
+
+- `Setting("klucz")`, `IsOn("klucz")` – ustawienia z panelu. Rodzaje pól: `Text`, `Secret`, `Number`, `Switch`.
+- `GetMediaAsync()` – filmy i odcinki w bibliotece.
+- `LogAsync(tytuł, szczegóły)` – wpis w Dzienniku.
+- `Http` – klient HTTP z limitem 30 sekund.
+- `DataFolder` – folder na własne pliki; zostaje po aktualizacji pluginu.
+- `ServerName`, `ServerVersion`.
+
+## Biblioteki
+
+Serwer nie pobiera pakietów NuGet. Potrzebne pliki `.dll` dołącz do paczki `.zip` lub repozytorium, obok kodu. Działają tylko biblioteki .NET, bez plików natywnych.

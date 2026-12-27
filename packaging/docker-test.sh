@@ -77,10 +77,21 @@ quick="$(tv /QuickConnect/Initiate '{}')"; secret="$(echo "$quick" | json "['Sec
 [ -z "$(tv /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$secret\"}")" ]
 post /api/v1/admin/quick-connect/approve "{\"code\":\"$(echo "$quick" | json "['Code']")\",\"userId\":$me}"; echo
 tv /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$secret\"}" | json "['AccessToken']" >/dev/null
+# Pluginy: serwer w kontenerze sam buduje DLL, a plugin działa dopiero po włączeniu i przeżywa restart.
+plugins=$url/api/v1/admin/plugins; as(){ curl -sS -H "Authorization: Bearer $token" "$@"; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' $plugins)" = 401 ]
+echo '[Plugin("Testowy", "1.0")] public class T : KinoraPlugin { public override Task StartAsync(CancellationToken stop) => Kinora.LogAsync("Plugin testowy ruszył"); }' > "$media.cs"
+as -X POST --data-binary "@$media.cs" "$plugins/upload?name=T.cs" | grep -q '"id":"testowy"'
+as -X POST "$plugins/examples/discord" | grep -q '"id":"powiadomienia-discord"'
+as -X PUT -H 'Content-Type: application/json' -d '{"enabled":true}' "$plugins/testowy/enabled" | grep -q '"error":null'
+as "$url/api/v1/admin/events?category=plugins" | grep -q 'Plugin testowy'
+docker exec $name test -s /var/lib/kinora/plugins/testowy/bin/plugin.dll
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/shutdown)"; [ "$code" = 409 ] || { echo "Wyłączanie: $code"; exit 1; }
 # Restart z panelu podmienia proces, dane zostają.
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" $url/api/v1/admin/server/restart)"; [ "$code" = 202 ] || { echo "Restart: $code"; exit 1; }
 sleep 3; wait_up
 [ "$(curl -fsS $url/api/v1/server/status | json "['mediaItems']")" = 2 ]
 [ "$(docker inspect -f '{{.RestartCount}} {{.State.Running}}' $name)" = "0 true" ]
+for _ in $(seq 20); do as $plugins | python3 -c "import json,sys;sys.exit(not any(p['id']=='testowy' and p['running'] for p in json.load(sys.stdin)['items']))" && break; sleep 1; done
+as $plugins | python3 -c "import json,sys;assert any(p['id']=='testowy' and p['running'] for p in json.load(sys.stdin)['items'])"
 echo "Obraz działa: $version"

@@ -219,7 +219,7 @@
     </section>
 
     <section id="codecs" class="page" hidden>
-      <h1 class="big title">Kodeki</h1>
+      <h1 class="big title">Kodeki / Transkodowanie</h1>
       <div id="cFacts" class="card facts"></div>
       <h2 class="h">Co się odtworzy</h2>
       <p class="muted">Urządzenie zawsze dostaje najpierw oryginalny plik. Gdy go nie odtworzy, serwer przerabia film w trakcie oglądania. Android i Windows mają własny odtwarzacz i nie potrzebują przerabiania.</p>
@@ -252,6 +252,13 @@
 
     <section id="tasks" class="page" hidden><h1 class="big title">Zadania</h1><div id="taskList" class="stack"></div></section>
 
+    <section id="plugins" class="page" hidden>
+      <div class="row between"><h1 class="big title">Pluginy</h1><button class="pill main" id="plAdd">Dodaj plugin</button></div>
+      <p class="muted">Pluginy dodają serwerowi nowe funkcje. Plugin działa z takimi samymi prawami jak serwer, więc dodawaj tylko te, którym ufasz.</p>
+      <div id="plList" class="stack"></div>
+      <details class="card pad fold"><summary>Jak napisać własny plugin</summary><p>Plugin to jeden plik C#. Serwer sam zbuduje z niego DLL, niczego nie instalujesz. Zapisz ten przykład jako Plugin.cs i dodaj go przyciskiem powyżej:</p><code class="code pre" id="plSample"></code><p>Możesz też wrzucić folder z plikami do <span id="plFolder"></span>. Pojawi się na tej liście.</p><p><a href="https://github.com/gekomod/kinora-server/blob/main/README-PLUGINS.md" target="_blank" rel="noopener">Pełny opis dla autorów</a></p></details>
+    </section>
+
     <section id="keys" class="page" hidden>
       <h1 class="big title">Klucze API</h1>
       <form id="keyForm" class="card addbar">
@@ -281,7 +288,7 @@
 
     <section id="log" class="page" hidden>
       <h1 class="big title">Dziennik</h1>
-      <div class="row between"><div id="logLevel" class="choices" role="group" aria-label="Filtr dziennika"></div><label class="sort">Kategoria <select id="logCat"><option value="">Wszystkie</option><option value="server">Serwer</option><option value="scanner">Skanowanie</option><option value="auth">Logowania</option><option value="storage">Udziały</option><option value="trickplay">Miniatury</option><option value="backup">Kopie</option><option value="updates">Aktualizacje</option><option value="diagnostics">Diagnostyka</option></select></label></div>
+      <div class="row between"><div id="logLevel" class="choices" role="group" aria-label="Filtr dziennika"></div><label class="sort">Kategoria <select id="logCat"><option value="">Wszystkie</option><option value="server">Serwer</option><option value="scanner">Skanowanie</option><option value="auth">Logowania</option><option value="storage">Udziały</option><option value="plugins">Pluginy</option><option value="trickplay">Miniatury</option><option value="backup">Kopie</option><option value="updates">Aktualizacje</option><option value="diagnostics">Diagnostyka</option></select></label></div>
       <input id="logQuery" type="search" class="wide-input" aria-label="Szukaj w dzienniku" placeholder="Szukaj w dzienniku…">
       <div id="logList" class="card list"></div>
     </section>
@@ -334,6 +341,20 @@
   <p id="rmMsg" class="err" role="status"></p>
   <div class="row"><button class="pill danger" id="rmDisk">Usuń z biblioteki i z dysku</button><button class="pill" id="rmBase">Usuń tylko z biblioteki</button><button class="pill" data-close>Anuluj</button></div>
 </div></dialog>
+<dialog id="plInstall" class="dialog small" aria-labelledby="plTitle"><div class="dialog-body stack">
+  <div class="row between"><h2 class="h" id="plTitle">Dodaj plugin</h2><button class="pill" data-close>Zamknij</button></div>
+  <div id="plReady" class="stack"></div>
+  <form id="plUrlForm" class="fields"><label class="field">Adres na GitHubie<input id="plUrl" type="url" required placeholder="https://github.com/autor/plugin"></label><button class="pill" type="submit">Pobierz i zbuduj</button></form>
+  <form id="plFileForm" class="fields"><label class="field">Plik .cs, .zip lub .dll<input id="plFile" type="file" required accept=".cs,.zip,.dll"></label><button class="pill" type="submit">Dodaj plik</button></form>
+  <p id="plMsg" class="pre" role="status"></p>
+  <p class="muted small">Dodany plugin jest wyłączony, dopóki go nie włączysz.</p>
+</div></dialog>
+<dialog id="plConfig" class="dialog small" aria-labelledby="plcTitle"><form class="dialog-body stack" id="plcForm">
+  <div class="row between"><h2 class="h" id="plcTitle"></h2><button type="button" class="pill" data-close>Zamknij</button></div>
+  <div id="plcFields"></div>
+  <p id="plcMsg" class="err pre" role="alert"></p>
+  <div class="row end"><button class="pill main" type="submit">Zapisz</button></div>
+</form></dialog>
 <dialog id="folders" class="dialog small" aria-labelledby="foTitle"><div class="dialog-body stack">
   <div class="row between"><h2 class="big sub" id="foTitle">Wybierz folder</h2><button class="pill" data-close>Zamknij</button></div>
   <div class="row"><button class="pill" id="foUp">W górę</button><code id="foPath"></code></div>

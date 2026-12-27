@@ -27,9 +27,9 @@ const icon = (d, size = 20) => `<svg class="ic" width="${size}" height="${size}"
 
 /* ---------- API ---------- */
 async function api(url, opts = {}) {
-  const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(token() ? { Authorization: 'Bearer ' + token() } : {}) };
+  const headers = { ...(opts.raw ? { 'Content-Type': 'application/octet-stream' } : opts.body ? { 'Content-Type': 'application/json' } : {}), ...(token() ? { Authorization: 'Bearer ' + token() } : {}) };
   let r;
-  try { r = await fetch('/api/v1' + url, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
+  try { r = await fetch('/api/v1' + url, { ...opts, headers, body: opts.raw || (opts.body ? JSON.stringify(opts.body) : undefined) }); }
   catch { throw Error('Brak połączenia z serwerem.'); }
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && me) { me = null; sessionStorage.removeItem(TOKEN); showLogin('Sesja wygasła. Zaloguj się ponownie.'); }
@@ -86,12 +86,13 @@ const ICON = {
   dash: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   users: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', devices: 'M3 5h18v12H3zM8 21h8', monitor: 'M3 13h4l3-8 4 14 3-6h4',
   libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8', codecs: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  plugins: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   tasks: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', keys: 'M8 15a4 4 0 1 1 3-7l10 0v4h-3v3h-3v-3h-4a4 4 0 0 1-3 3z', updates: 'M12 20V9M7 13l5-5 5 5M5 4h14',
   log: 'M5 6h14M5 12h14M5 18h9', settings: 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h4c2 0 2-3 2-3 0-5-4-9-9-9zM7 11h1M10 7h1M15 7h1',
   scan: 'M20 12a8 8 0 1 1-3-6M20 3v5h-5', backup: 'M12 4v11M7 11l5 5 5-5M5 20h14', power: 'M12 3v8M7 6a8 8 0 1 0 10 0', folder: 'M3 6h7l2 3h9v10H3z'
 };
-const TITLE = { dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki', tasks: 'Zadania', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
-const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'keys', 'updates', 'log', 'settings']]];
+const TITLE = { dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
+const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
 $('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
 const LOAD = {};
 function openView() {
@@ -542,6 +543,49 @@ LOAD.tasks = async () => {
 actions('#taskList', Object.fromEntries(Object.entries(TASKS).map(([k, f]) => [k, (_, b) => f(b)])));
 
 /* ---------- API keys ---------- */
+/* ---------- plugins ---------- */
+let plugs = [];
+$('#plSample').textContent = `[Plugin("Mój plugin", "1.0", Author = "Ja", Description = "Zapisuje nowe filmy w dzienniku.")]
+public class MojPlugin : KinoraPlugin
+{
+    public override async Task OnMediaAddedAsync(IReadOnlyList<MediaItem> added, CancellationToken stop)
+    {
+        foreach (var film in added) await Kinora.LogAsync("Nowy film", film.Title);
+    }
+}`;
+LOAD.plugins = async () => {
+  const d = await api('/admin/plugins'); plugs = d.items; $('#plFolder').textContent = d.folder;
+  $('#plList').innerHTML = plugs.map((p, i) => `<div class="card item"><div class="txt"><h3>${esc(p.name)}</h3><p class="muted small">${[p.version && 'wersja ' + esc(p.version), p.author && 'autor: ' + esc(p.author)].filter(Boolean).join(' · ')}</p>${p.description ? `<p>${esc(p.description)}</p>` : ''}<p class="small pre ${p.error ? 'err' : p.running ? 'accent' : 'muted'}">${p.error ? esc(p.error) : p.running ? 'Działa' : p.isNew ? 'Nowy folder. Serwer zbuduje plugin przy włączeniu.' : p.enabled ? 'Uruchamia się' : 'Wyłączony'}</p></div><span class="row"><button class="pill ${p.enabled ? '' : 'main'}" data-act="toggle" data-i="${i}">${p.enabled ? 'Wyłącz' : 'Włącz'}</button>${p.settings?.length ? `<button class="pill" data-act="config" data-i="${i}">Ustawienia</button>` : ''}${p.source ? `<button class="pill" data-act="update" data-i="${i}">Aktualizuj</button>` : ''}<button class="pill" data-act="remove" data-i="${i}">Usuń</button></span></div>`).join('') || '<p class="card empty">Nie masz jeszcze żadnych pluginów.</p>';
+  $('#plReady').innerHTML = d.examples.filter(x => !plugs.some(p => p.name === x.name)).map(x => `<div class="row between"><span><b>${esc(x.name)}</b><br><span class="muted small">${esc(x.description)}</span></span><button class="pill" data-act="ready" data-id="${esc(x.id)}">Dodaj</button></div>`).join('');
+};
+const plugUrl = p => '/admin/plugins/' + encodeURIComponent(p.id);
+const plugResult = (p, r, ok) => r && notice(r.error ? `${p.name}: ${r.error}` : ok, !!r.error);
+actions('#plList', {
+  toggle: async (d, b) => { const p = plugs[d.i]; if (!p.enabled && !await ask(`Włączyć „${p.name}”? Plugin dostanie pełny dostęp do serwera, kont i plików.`, 'Włącz')) return; plugResult(p, await run(b, () => api(plugUrl(p) + '/enabled', { method: 'PUT', body: { enabled: !p.enabled } })), p.enabled ? 'Plugin wyłączony.' : 'Plugin działa.'); load(true); },
+  update: async (d, b) => { const p = plugs[d.i]; if (!await ask(`Pobrać najnowszą wersję „${p.name}” z ${p.source}?`, 'Aktualizuj')) return; const r = await run(b, () => post(plugUrl(p) + '/update')); plugResult(p, r, `Zainstalowano wersję ${r?.version}.`); load(true); },
+  remove: async (d, b) => { const p = plugs[d.i]; if (!await ask(`Usunąć „${p.name}” razem z jego ustawieniami i danymi?`, 'Usuń')) return; await run(b, () => del(plugUrl(p)), 'Plugin usunięty.'); load(true); },
+  config: d => {
+    const p = plugs[d.i]; $('#plcTitle').textContent = p.name; $('#plcMsg').textContent = ''; $('#plcForm').dataset.id = p.id;
+    $('#plcFields').innerHTML = p.settings.map(s => `<label class="line"><span>${esc(s.label)}${s.help ? `<small class="muted">${esc(s.help)}</small>` : ''}</span>${s.kind === 'switch' ? `<input type="checkbox" data-key="${esc(s.key)}" ${s.value === 'true' ? 'checked' : ''}>` : `<input data-key="${esc(s.key)}" type="${s.kind === 'secret' ? 'password' : s.kind === 'number' ? 'number' : 'text'}" ${s.kind === 'number' ? 'step="any"' : ''} autocomplete="${s.kind === 'secret' ? 'new-password' : 'off'}" value="${esc(s.value)}" placeholder="${s.saved ? 'Zapisane. Zostaw puste, aby nie zmieniać' : ''}">`}</label>`).join('');
+    $('#plConfig').showModal();
+  }
+});
+$('#plcForm').onsubmit = async e => {
+  e.preventDefault(); const b = e.submitter, body = {}; document.querySelectorAll('#plcFields [data-key]').forEach(x => { body[x.dataset.key] = x.type === 'checkbox' ? String(x.checked) : x.value; });
+  b.disabled = true; $('#plcMsg').textContent = '';
+  try { const r = await api('/admin/plugins/' + encodeURIComponent(e.target.dataset.id) + '/settings', { method: 'PUT', body }); if (r.error) $('#plcMsg').textContent = r.error; else { $('#plConfig').close(); notice('Zapisano.'); } }
+  catch (x) { $('#plcMsg').textContent = x.message; } finally { b.disabled = false; load(true); }
+};
+$('#plAdd').onclick = () => { $('#plMsg').textContent = ''; $('#plUrlForm').reset(); $('#plFileForm').reset(); $('#plInstall').showModal(); };
+async function plugInstall(btn, fn) {
+  const m = $('#plMsg'); m.className = 'pre muted'; m.textContent = 'Budowanie pluginu…'; btn.disabled = true;
+  try { const r = await fn(); $('#plInstall').close(); notice(r.error ? `${r.name}: ${r.error}` : `${r.updated ? 'Zaktualizowano' : 'Dodano'}: ${r.name} ${r.version}.${r.enabled ? '' : ' Teraz możesz go włączyć.'}`, !!r.error); load(true); }
+  catch (x) { m.className = 'pre err'; m.textContent = x.message; } finally { btn.disabled = false; }
+}
+actions('#plReady', { ready: (d, b) => plugInstall(b, () => post('/admin/plugins/examples/' + d.id)) });
+$('#plUrlForm').onsubmit = e => { e.preventDefault(); plugInstall(e.submitter, () => post('/admin/plugins/install', { url: $('#plUrl').value.trim() })); };
+$('#plFileForm').onsubmit = e => { e.preventDefault(); const f = $('#plFile').files[0]; if (f) plugInstall(e.submitter, () => api('/admin/plugins/upload?name=' + encodeURIComponent(f.name), { method: 'POST', raw: f })); };
+
 LOAD.keys = async () => {
   const [k, u] = await Promise.all([api('/admin/api-keys'), api('/admin/users')]);
   $('#keyUser').innerHTML = u.users.filter(x => x.enabled).map(x => `<option value="${x.id}" ${x.id === me.userId ? 'selected' : ''}>${esc(x.displayName)}</option>`).join('');

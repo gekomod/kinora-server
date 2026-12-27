@@ -15,6 +15,7 @@ docker compose up -d
 Panel: `http://IP_SERWERA:8787`. Pierwsze wejście uruchamia kreator konta administratora.
 
 - **Dane** (baza, okładki, miniatury) są w wolumenie `/var/lib/kinora`. Filmy montuj tylko do odczytu (`:ro`). Jeśli chcesz usuwać je z dysku w panelu, usuń `:ro` i daj użytkownikowi kontenera prawo zapisu.
+- **Pluginy** są w folderze `plugins` obok bazy. Zobacz [README-PLUGINS.md](README-PLUGINS.md).
 - **NFS/SMB** podłącz na komputerze z Dockerem i dopiero ten folder zamontuj w kontenerze. Dla NFS użyj opcji `actimeo=5`, żeby nowe filmy było widać od razu.
 - **Uprawnienia:** kontener działa jako użytkownik 1000:1000. Musi on mieć prawo odczytu filmów; inny numer ustawisz przez `user:` w pliku compose (wtedy zmień też właściciela danych).
 - **Aktualizacja:** `docker compose pull && docker compose up -d`. W kontenerze panel ukrywa aktualizacje, podłączanie udziałów i wyłączanie serwera.
@@ -36,6 +37,13 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 [GPL-3.0](LICENSE)
 
 # Historia zmian
+
+## KINORA Server 0.6.63 — pluginy
+
+- Nowa strona „Pluginy”: dodawanie z GitHuba lub z pliku. Serwer sam buduje DLL z kodu C#, bez restartu i bez .NET SDK.
+- Gotowy plugin „Powiadomienia Discord”: nowe filmy, oglądanie i błędy serwera.
+- Opis dla autorów: [README-PLUGINS.md](README-PLUGINS.md).
+- Zakładka „Kodeki” nazywa się teraz „Kodeki / Transkodowanie”.
 
 ## KINORA Server 0.6.62 — szybsze miniatury
 
