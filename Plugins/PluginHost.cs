@@ -34,6 +34,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public PluginContext Context => context;
         public CancellationTokenSource Stop => stop;
         public Channel<Func<CancellationToken, Task>> Work { get; } = Channel.CreateBounded<Func<CancellationToken, Task>>(new BoundedChannelOptions(500) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+        /// <summary>A plugin has a page when it writes one.</summary>
+        public bool HasPage { get; } = plugin.GetType().GetMethod(nameof(KinoraPlugin.PageAsync), [typeof(PageRequest), typeof(CancellationToken)])?.DeclaringType != typeof(KinoraPlugin);
         public Task Loop = Task.CompletedTask;
         public Timer? Timer;
         public int TimerWaiting;
@@ -87,7 +89,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             var info = _running.TryGetValue(id, out var run) ? run.Info : state?.Info;
             list.Add(new
             {
-                id, name = info?.Name ?? id, version = info?.Version, author = info?.Author, description = info?.Description, enabled = choice.Enabled, running = run != null, error = _errors.GetValueOrDefault(id),
+                id, name = info?.Name ?? id, version = info?.Version, author = info?.Author, description = info?.Description, enabled = choice.Enabled, running = run != null, page = run?.HasPage == true, error = _errors.GetValueOrDefault(id),
                 source = state?.Origin is { } o && o.StartsWith("https://") ? o : null, isNew = info == null,
                 settings = info?.Settings.Select(s => new { s.Key, s.Label, s.Help, s.Kind, value = s.Kind == "secret" ? "" : choice.Settings.GetValueOrDefault(s.Key, s.Default), saved = s.Kind == "secret" && choice.Settings.GetValueOrDefault(s.Key, "") != "" })
             });
@@ -486,6 +488,18 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         }
     }
 
+    Task<List<UserInfo>> UsersAsync() => identity.AccountsAsync();
+
+    public async Task<object> PageAsync(string id, PageRequest request, CancellationToken cancel)
+    {
+        if (!_running.TryGetValue(id, out var run)) throw new PluginException("Ten plugin nie działa. Włącz go na stronie Pluginy.");
+        if (!run.HasPage) throw new PluginException("Ten plugin nie ma własnej strony.");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(run.Stop.Token, cancel);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        try { return new { name = run.Info.Name, html = await Task.Run(() => run.Plugin.PageAsync(request, limit.Token)).WaitAsync(limit.Token) ?? "" }; }
+        catch (Exception e) { throw new PluginException(e is OperationCanceledException ? "Strona pluginu nie odpowiedziała w ciągu 30 sekund." : "Błąd strony pluginu: " + e.Message); }
+    }
+
     async Task<bool> AddUserAsync(string id, string login, string name, IReadOnlyCollection<string>? libraries)
     {
         if (login.Length is 0 or > 64 || login.Trim() != login || login.Any(char.IsControl)) throw new PluginException($"Nieprawidłowy login: „{login}”.");
@@ -521,6 +535,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public async Task<IReadOnlyList<MediaItem>> GetMediaAsync() => await host.MediaAsync();
         public async Task<IReadOnlySet<long>> GetWatchedAsync(string? user) => await host.WatchedAsync(user);
         public Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => host.TmdbAsync(path, stop);
+        public async Task<IReadOnlyList<UserInfo>> GetUsersAsync() => await host.UsersAsync();
         public Task<bool> AddUserAsync(string login, string name, IReadOnlyCollection<string>? libraries) => host.AddUserAsync(id, login, name, libraries);
         public Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source) => host.AddWatchedAsync(login, watched, source);
         public Task LogAsync(string title, string? detail, bool warning) => host.LogAsync(warning ? "warning" : "information", "plugins", title, $"{info.Name}{(detail == null ? "" : ": " + detail)}");
@@ -531,6 +546,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
 static class PluginAdmin
 {
     sealed record InstallRequest(string? Url);
+    sealed record PageBody(string? Action, Dictionary<string, string>? Values);
 
     public static void MapPluginAdmin(this WebApplication app)
     {
@@ -550,6 +566,7 @@ static class PluginAdmin
         api.MapPost("/{id}/update", (string id, CancellationToken cancel) => Try(() => host.UpdateAsync(id, cancel)));
         api.MapPut("/{id}/enabled", (string id, SetEnabledRequest r) => Try(async () => new { error = await host.EnableAsync(id, r.Enabled) }));
         api.MapPut("/{id}/settings", (string id, Dictionary<string, string?> r) => Try(async () => new { error = await host.ConfigureAsync(id, r) }));
+        api.MapPost("/{id}/page", (string id, PageBody r, CancellationToken cancel) => Try(() => host.PageAsync(id, new(r.Action ?? "", r.Values ?? []), cancel)));
         api.MapDelete("/{id}", (string id) => Try(async () => { await host.DeleteAsync(id); return new { status = "deleted" }; }));
     }
 }

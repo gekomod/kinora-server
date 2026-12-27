@@ -259,6 +259,12 @@
       <details class="card pad fold"><summary>Jak napisać własny plugin</summary><p>Plugin to jeden plik C#. Serwer sam zbuduje z niego DLL, niczego nie instalujesz. Zapisz ten przykład jako Plugin.cs i dodaj go przyciskiem powyżej:</p><code class="code pre" id="plSample"></code><p>Możesz też wrzucić folder z plikami do <span id="plFolder"></span>. Pojawi się na tej liście.</p><p><a href="https://github.com/gekomod/kinora-server/blob/main/README-PLUGINS.md" target="_blank" rel="noopener">Pełny opis dla autorów</a></p></details>
     </section>
 
+    <section id="plugin" class="page" hidden>
+      <div class="row between"><h1 class="big title" id="ppTitle">Plugin</h1><a class="pill" href="#plugins">Wszystkie pluginy</a></div>
+      <p id="ppMsg" class="err" role="status"></p>
+      <iframe id="ppFrame" class="plugin-page" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Strona pluginu"></iframe>
+    </section>
+
     <section id="keys" class="page" hidden>
       <h1 class="big title">Klucze API</h1>
       <form id="keyForm" class="card addbar">
