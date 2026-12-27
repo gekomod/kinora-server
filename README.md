@@ -14,6 +14,8 @@ docker compose up -d
 
 Panel: `http://IP_SERWERA:8787`. Pierwsze wejście uruchamia kreator konta administratora.
 
+Filmy w przeglądarce: `http://IP_SERWERA:8787/app`. Zobacz [Oglądanie w przeglądarce](#oglądanie-w-przeglądarce).
+
 - **Dane** (baza, okładki, miniatury) są w wolumenie `/var/lib/kinora`. Filmy montuj tylko do odczytu (`:ro`). Jeśli chcesz usuwać je z dysku w panelu, usuń `:ro` i daj użytkownikowi kontenera prawo zapisu.
 - **Pluginy** są w folderze `plugins` obok bazy. Zobacz [README-PLUGINS.md](README-PLUGINS.md).
 - **NFS/SMB** podłącz na komputerze z Dockerem i dopiero ten folder zamontuj w kontenerze. Dla NFS użyj opcji `actimeo=5`, żeby nowe filmy było widać od razu.
@@ -37,6 +39,19 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 [GPL-3.0](LICENSE)
 
 # Historia zmian
+
+## Oglądanie w przeglądarce
+
+Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem lub komputerze i zaloguj się kontem z panelu.
+
+- Na iPhonie wybierz w Safari „Udostępnij” → „Do ekranu początkowego”. Kinora otworzy się wtedy na całym ekranie, jak aplikacja.
+- Pliku, którego przeglądarka nie zagra (np. dźwięk DTS, a w wielu przeglądarkach też HEVC), nie trzeba zmieniać: serwer przetworzy go w trakcie oglądania. Musi mieć FFmpeg.
+- Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
+- Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
+
+## KINORA Server 0.6.73 — filmy w przeglądarce
+
+- Filmy i seriale obejrzysz w przeglądarce na telefonie i komputerze, pod adresem `IP:8787/app`. Link jest też w panelu i na stronie logowania.
 
 ## KINORA Server 0.6.72 — edycja i usuwanie kont, mniej pamięci
 
