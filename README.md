@@ -38,6 +38,13 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.64 — trzy nowe pluginy
+
+- „Powiadomienia Telegram”: nowe filmy, oglądanie i błędy serwera.
+- „Mało miejsca na dysku”: wpis w Dzienniku, gdy na dysku z filmami (także sieciowym) lub danymi serwera zostaje mniej miejsca, niż ustawisz.
+- „Podsumowanie tygodnia”: co doszło i co oglądano, na Discord lub Telegram, w wybrany dzień i o wybranej godzinie.
+- Dodasz je w panelu: Pluginy → Dodaj plugin.
+
 ## KINORA Server 0.6.63 — pluginy
 
 - Nowa strona „Pluginy”: dodawanie z GitHuba lub z pliku. Serwer sam buduje DLL z kodu C#, bez restartu i bez .NET SDK.

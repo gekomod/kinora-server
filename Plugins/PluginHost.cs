@@ -97,7 +97,11 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
 
     // --- plugins that come with the server ---
     static IEnumerable<(string Id, object Info, string Resource)> Examples() => Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n => n.StartsWith("plugin/")).Select(n => (Id: n[7..^3], n))
-        .Select(x => (x.Id, (object)(x.Id switch { "discord" => new { id = x.Id, name = "Powiadomienia Discord", description = "Pisze na kanale Discord o nowych filmach, oglądaniu i błędach serwera." }, _ => new { id = x.Id, name = x.Id, description = "" } }), x.n));
+        .Select(x => (x.Id, (object)(x.Id switch { "discord" => new { id = x.Id, name = "Powiadomienia Discord", description = "Pisze na kanale Discord o nowych filmach, oglądaniu i błędach serwera." },
+            "telegram" => new { id = x.Id, name = "Powiadomienia Telegram", description = "Pisze w Telegramie o nowych filmach, oglądaniu i błędach serwera." },
+            "miejsce" => new { id = x.Id, name = "Mało miejsca na dysku", description = "Ostrzega w Dzienniku, gdy na dysku z filmami lub danymi serwera zostaje mało miejsca." },
+            "tydzien" => new { id = x.Id, name = "Podsumowanie tygodnia", description = "Raz w tygodniu pisze na Discord lub Telegram, co doszło i co oglądano." },
+            _ => new { id = x.Id, name = x.Id, description = "" } }), x.n));
 
     public Task<object> InstallExampleAsync(string id, CancellationToken cancel)
     {

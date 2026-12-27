@@ -30,7 +30,7 @@ public class MojPlugin : KinoraPlugin
 
 W pluginie musi być dokładnie jedna klasa, która dziedziczy po `KinoraPlugin` i ma atrybut `[Plugin]`. Nazwa pluginu jest jego identyfikatorem: ta sama nazwa oznacza aktualizację. Najczęstsze `using` (`System`, `System.Linq`, `System.Net.Http.Json`, `Kinora.Plugins` i podobne) są dodane.
 
-Pełny przykład: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
+Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
 
 ## Co można nadpisać
 
@@ -48,7 +48,7 @@ Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa 
 ## Co daje `Kinora`
 
 - `Setting("klucz")`, `IsOn("klucz")` – ustawienia z panelu. Rodzaje pól: `Text`, `Secret`, `Number`, `Switch`.
-- `GetMediaAsync()` – filmy i odcinki w bibliotece.
+- `GetMediaAsync()` – filmy i odcinki w bibliotece. `Added` to data pliku, a nie dodania do biblioteki.
 - `LogAsync(tytuł, szczegóły)` – wpis w Dzienniku.
 - `Http` – klient HTTP z limitem 30 sekund.
 - `DataFolder` – folder na własne pliki; zostaje po aktualizacji pluginu.
