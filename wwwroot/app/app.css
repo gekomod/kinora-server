@@ -170,7 +170,7 @@ section h2 { padding: 0 calc(50 * var(--u)); }
 .saver .spot3 { left: calc(80 * var(--u)); top: calc(70 * var(--u)); }
 @keyframes saver-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes saver-zoom { from { transform: scale(1); } to { transform: scale(1.07); } }
-/* Kinora w przeglądarce. Style telewizyjne mają tu jednostkę --u zamiast piksela (web/build.js), więc całość rośnie z oknem. */
+/* ---------- przeglądarka ---------- Jednostka --u zależy od okna, więc układ (rysowany na 1920 px) rośnie razem z nim. */
 :root { --u: clamp(.5px, min(100vw / 1920, 100vh / 860), 1.35px); --bottom: 0px; color-scheme: dark; }
 html, body { width: 100%; height: 100%; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { position: fixed; left: 0; top: 0; overscroll-behavior: none; }

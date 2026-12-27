@@ -318,13 +318,15 @@ app.MapMediaAdmin(cs,db,eventLog);app.MapSubtitleAdmin(db,eventLog);app.MapTrash
 app.MapGet("/",(HttpContext ctx)=>{ctx.Response.Headers.CacheControl="no-cache";return Asset("index.html");}); app.MapGet("/assets/{file}",(string file,HttpContext ctx)=>{
  if(file.EndsWith(".woff2"))ctx.Response.Headers.AccessControlAllowOrigin="*"; // pages of plugins live in a frame of their own origin
  return file.Contains("..")||file.Contains('/')||file.Contains('\\')?Results.NotFound():Asset("assets/"+file);});
-// Kinora for the browser, built from the kinora repository (web/build.js).
+// Kinora for the browser: wwwroot/app.
 app.MapGet("/app/{file?}",(HttpContext ctx,string? file)=>{
- if(file is not(null or "app.js" or "app.css" or "hls.js" or "icon.png" or "app.webmanifest" or "hls.js-LICENSE.txt"))return Results.NotFound();
+ if(file is not null&&(file=="index.html"||!System.Text.RegularExpressions.Regex.IsMatch(file,@"^[\w-]+(\.[\w-]+)+$")))return Results.NotFound();
  var headers=ctx.Response.Headers;headers.CacheControl=file is null||!ctx.Request.Query.ContainsKey("v")?"no-cache":"public,max-age=31536000,immutable";
  headers["X-Content-Type-Options"]="nosniff";
  if(file is null)headers.ContentSecurityPolicy="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src https://gekomod.github.io; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
- return Asset("app/"+(file??"index.html"));});
+ if(file is not null)return Asset("app/"+file);
+ using var page=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("KINORA.Server.wwwroot.app.index.html")!);
+ return Results.Content(page.ReadToEnd().Replace("{v}",AppInfo.Version),"text/html; charset=utf-8");});
 if(int.TryParse(await db.GetSettingAsync("trickplay_parallel"),out var trickplayParallel))app.Services.GetRequiredService<TrickplayService>().Parallelism=Math.Clamp(trickplayParallel,0,TrickplayService.MaxParallel);
 app.Run();
 if(restartRequested)ProcessControl.Reexec(args);

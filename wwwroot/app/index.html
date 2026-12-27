@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-version="{v}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,12 +12,22 @@
   <link rel="icon" href="/app/icon.png">
   <link rel="apple-touch-icon" href="/app/icon.png">
   <link rel="manifest" href="/app/app.webmanifest">
-  <link rel="stylesheet" href="/app/app.css?v=f0db277607">
+  <link rel="stylesheet" href="/app/app.css?v={v}">
 </head>
 <body>
   <div id="app"></div>
   <div id="modal"></div>
-  <script src="/app/hls.js?v=57eb6f7b47"></script>
-  <script src="/app/app.js?v=d54618e7c4"></script>
+  <script src="/app/hls.js?v={v}"></script>
+  <script src="/app/web.js?v={v}"></script>
+  <script src="/app/lib.js?v={v}"></script>
+  <script src="/app/api.js?v={v}"></script>
+  <script src="/app/i18n.js?v={v}"></script>
+  <script src="/app/nav.js?v={v}"></script>
+  <script src="/app/pointer.js?v={v}"></script>
+  <script src="/app/screens.js?v={v}"></script>
+  <script src="/app/trailer.js?v={v}"></script>
+  <script src="/app/subtitles.js?v={v}"></script>
+  <script src="/app/player.js?v={v}"></script>
+  <script src="/app/main.js?v={v}"></script>
 </body>
 </html>

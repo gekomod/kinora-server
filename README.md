@@ -47,7 +47,7 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Na iPhonie wybierz w Safari „Udostępnij” → „Do ekranu początkowego”. Kinora otworzy się wtedy na całym ekranie, jak aplikacja.
 - Pliku, którego przeglądarka nie zagra (np. dźwięk DTS, a w wielu przeglądarkach też HEVC), nie trzeba zmieniać: serwer przetworzy go w trakcie oglądania. Musi mieć FFmpeg.
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
-- Pliki w `wwwroot/app` powstają w repozytorium [kinora](https://github.com/gekomod/kinora) (`node web/build.js <katalog> <wersja>`). Nie poprawiaj ich tutaj.
+- Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
 ## KINORA Server 0.6.73 — filmy w przeglądarce
 
