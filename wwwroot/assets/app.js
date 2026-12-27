@@ -228,11 +228,11 @@ $('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/te
 
 /* ---------- users ---------- */
 const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null;
-const TOOLS = { hist: 'M12 4a8 8 0 1 1-7.4 5M4 4v5h5M12 8v4l3 2', password: ICON.keys, access: 'M4 5h16v14H4zM10 9l5 3-5 3z', block: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z', open: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z' };
-const tool = (act, x, label, look = act) => `<button class="tool" data-act="${act}" data-id="${x.id}" data-name="${esc(x.displayName)}" data-on="${x.enabled ? '' : '1'}" data-tip="${label}" aria-label="${label}: ${esc(x.displayName)}">${icon(TOOLS[look])}</button>`;
+const TOOLS = { hist: 'M12 4a8 8 0 1 1-7.4 5M4 4v5h5M12 8v4l3 2', edit: ICON.fix, remove: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5', access: 'M4 5h16v14H4zM10 9l5 3-5 3z', block: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z', open: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z' };
+const tool = (act, x, label, look = act) => `<button class="tool" data-act="${act}" data-id="${x.id}" data-name="${esc(x.displayName)}" data-login="${esc(x.username)}" data-watched="${x.watchCount}" data-on="${x.enabled ? '' : '1'}" data-tip="${label}" aria-label="${label}: ${esc(x.displayName)}">${icon(TOOLS[look])}</button>`;
 LOAD.users = async () => {
   const [u] = await Promise.all([api('/admin/users'), loadHistory()]);
-  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="tools">${tool('hist', x, 'Historia')}${tool('password', x, 'Hasło')}${x.role === 'admin' ? '' : tool('access', x, 'Biblioteki')}${x.id === me.userId ? '' : tool('toggle', x, x.enabled ? 'Zablokuj' : 'Odblokuj', x.enabled ? 'block' : 'open')}</div></div>`).join('');
+  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="tools">${tool('hist', x, 'Historia')}${tool('edit', x, 'Edytuj')}${x.role === 'admin' ? '' : tool('access', x, 'Biblioteki')}${x.id === me.userId ? '' : tool('toggle', x, x.enabled ? 'Zablokuj' : 'Odblokuj', x.enabled ? 'block' : 'open')}${x.id === me.userId ? '' : tool('remove', x, 'Usuń')}</div></div>`).join('');
 };
 async function loadHistory() {
   const h = await api('/admin/activity/history?limit=100' + (histUser ? '&userId=' + histUser.id : ''));
@@ -252,14 +252,15 @@ $('#acForm').onsubmit = async e => {
   try { await api(`/admin/users/${accessId}/libraries`, { method: 'PUT', body: { all: $('#acAll').checked, libraries: [...document.querySelectorAll('#acList input:checked')].map(i => +i.value) } }); $('#access').close(); notice('Zapisano dostęp do bibliotek.'); }
   catch (x) { $('#acMsg').textContent = x.message; } finally { e.submitter.disabled = false; }
 };
-let passId = null;
+let editing = null;
 $('#pwForm').onsubmit = async e => {
   e.preventDefault(); e.submitter.disabled = true;
-  try { await api(`/admin/users/${passId}/password`, { method: 'PUT', body: { password: $('#pwNew').value } }); $('#password').close(); notice('Zapisano nowe hasło.'); load(true); }
+  try { await api('/admin/users/' + editing, { method: 'PUT', body: { displayName: $('#pwName').value, username: $('#pwLogin').value, password: $('#pwNew').value } }); $('#password').close(); notice('Zapisano zmiany konta.'); load(true); }
   catch (x) { $('#pwMsg').textContent = x.message; } finally { e.submitter.disabled = false; }
 };
 actions('#userCards', {
-  password: d => { passId = d.id; $('#pwTitle').textContent = 'Nowe hasło: ' + d.name; $('#pwNew').value = $('#pwMsg').textContent = ''; $('#password').showModal(); },
+  edit: d => { editing = d.id; $('#pwName').value = d.name; $('#pwLogin').value = d.login; $('#pwNew').value = $('#pwMsg').textContent = ''; $('#password').showModal(); },
+  remove: async (d, b) => { if (!await ask(`Usunąć konto „${d.name}” na stałe? Zniknie jego historia (${num(+d.watched)}), ulubione i miejsca, w których przerwano. Filmy zostaną.`, 'Usuń konto')) return; if (histUser?.id === d.id) histUser = null; await run(b, () => del('/admin/users/' + d.id), `Usunięto konto ${d.name}.`); load(true); },
   access: openAccess,
   hist: d => { histUser = { id: d.id, name: d.name }; run(null, loadHistory); $('#histTitle').scrollIntoView({ block: 'center' }); },
   toggle: async (d, b) => { await run(b, () => api(`/admin/users/${d.id}/enabled`, { method: 'PUT', body: { enabled: !!d.on } }), d.on ? 'Konto odblokowane.' : 'Konto zablokowane.'); load(true); }
