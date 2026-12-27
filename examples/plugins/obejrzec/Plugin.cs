@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-[Plugin("Co obejrzeć", "1.0", Author = "gekomod", Description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki.")]
+[Plugin("Co obejrzeć", "1.1", Author = "gekomod", Description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki.")]
 [Setting("day", "Dzień tygodnia", Kind = SettingKind.Number, Default = "5", Help = "1 to poniedziałek, 7 to niedziela.")]
 [Setting("hour", "Godzina", Kind = SettingKind.Number, Default = "18", Help = "Od 0 do 23, według zegara serwera.")]
 [Setting("count", "Ile filmów", Kind = SettingKind.Number, Default = "3", Help = "Od 1 do 10.")]
@@ -83,7 +83,7 @@ public class WhatToWatchPlugin : KinoraPlugin
     const string Title = "Co dziś obejrzeć?", Nothing = "Żaden nieobejrzany film nie pasuje do ustawień pluginu.";
     static string Name(MediaItem m) => m.Year is { } year ? $"{m.Title} ({year})" : m.Title;
     static string Facts(MediaItem m) => string.Join(" · ", new[] { m.Rating is > 0 and var r ? "ocena " + r.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') : null, m.Duration is { } d ? $"{(int)d.TotalMinutes} min" : null, m.Genres.Length > 0 ? string.Join(", ", m.Genres.Take(3)) : null }.OfType<string>());
-    static string Cut(string? text, int length) => text == null ? "" : text.Length <= length ? text : text[..(length - 1)] + "…";
+    static string Cut(string? text, int length) => text == null || length <= 0 ? "" : text.Length <= length ? text : text[..(length - 1)] + "…";
     static string List(List<MediaItem> films, int overview) => films.Count == 0 ? Nothing : string.Join(overview > 0 ? "\n\n" : "\n", films.Select(m => $"• {Name(m)}, {Facts(m)}\n{Cut(m.Overview, overview)}".TrimEnd(' ', ',', '\n')));
     Task SaveAsync(CancellationToken stop) => File.WriteAllTextAsync(StateFile, JsonSerializer.Serialize(_memory), stop);
 

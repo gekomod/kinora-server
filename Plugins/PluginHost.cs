@@ -116,6 +116,16 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         }, cancel);
     }
 
+    /// <summary>A plugin that comes with the server is updated together with it.</summary>
+    static async Task RefreshExampleAsync(string folder, PluginState? state)
+    {
+        if (state?.Origin.StartsWith("kinora:") != true || Examples().FirstOrDefault(x => x.Id == state.Origin[7..]).Resource is not { } resource) return;
+        using var fresh = new MemoryStream();
+        await using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)!) await from.CopyToAsync(fresh);
+        var file = Path.Combine(folder, "Plugin.cs");
+        if (!File.Exists(file) || !(await File.ReadAllBytesAsync(file)).AsSpan().SequenceEqual(fresh.ToArray())) await File.WriteAllBytesAsync(file, fresh.ToArray());
+    }
+
     // --- installation ---
     public Task<object> InstallFileAsync(string fileName, byte[] content, CancellationToken cancel) => InstallAsync(LocalOrigin, async stage =>
     {
@@ -301,6 +311,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         try
         {
             var state = State(folder);
+            await RefreshExampleAsync(folder, state);
             var stamp = Stamp(folder);
             if (state?.Info == null || state.Stamp != stamp || !File.Exists(Path.Combine(folder, state.Info.File)))
                 SaveState(folder, state = new(state?.Origin ?? LocalOrigin, stamp, await Task.Run(() => PluginBuilder.Prepare(folder, default))));

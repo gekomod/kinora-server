@@ -38,6 +38,11 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.66 — poprawka pluginu „Co obejrzeć”
+
+- „Co obejrzeć” działa też bez Discorda i Telegrama: propozycje trafiają do Dziennika zamiast błędu.
+- Gotowe pluginy aktualizują się razem z serwerem. Nie trzeba ich usuwać i dodawać od nowa.
+
 ## KINORA Server 0.6.65 — brakujące odcinki i propozycje filmów
 
 - Plugin „Brakujące odcinki”: raz dziennie porównuje seriale z TMDB. Pełna lista jest w Dzienniku, a nowe braki może wysyłać na Discord lub Telegram.
