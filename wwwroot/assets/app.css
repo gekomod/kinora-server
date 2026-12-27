@@ -45,6 +45,8 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow-wrap:an
 .tool:hover::after,.tool:focus-visible::after{opacity:1}
 .plugin-page{display:block;width:100%;height:200px;border:0;background:transparent;color-scheme:dark}
 #rail .sub-link{padding-left:44px;font-size:14px}
+#rail .has-sub::after{content:"";width:7px;height:7px;margin:0 4px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+#rail .has-sub.unfolded::after{transform:rotate(45deg)}
 .card{border:1px solid var(--line);background:var(--card);border-radius:16px}
 .pill{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 65%,transparent);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap}
 .pill:hover:not(:disabled){border-color:var(--l);color:#fff}
