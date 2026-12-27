@@ -134,13 +134,14 @@ static class JellyfinApi
             var all = await catalog.GetAsync();
             id = Ids.Clean(id);
             var backdrop = kind.Equals("Backdrop", StringComparison.OrdinalIgnoreCase);
-            if (!backdrop && !kind.Equals("Primary", StringComparison.OrdinalIgnoreCase)) return Results.NotFound();
-            var url = all.Library(id) is { } library ? library.Cover : !all.ById.TryGetValue(id, out var entry) ? null : backdrop ? entry.Row.Backdrop : entry.Type == "Episode" ? entry.Still : entry.Row.Poster;
+            var logo = kind.Equals("Logo", StringComparison.OrdinalIgnoreCase);
+            if (!backdrop && !logo && !kind.Equals("Primary", StringComparison.OrdinalIgnoreCase)) return Results.NotFound();
+            var url = all.Library(id) is { } library ? logo ? null : library.Cover : !all.ById.TryGetValue(id, out var entry) ? null : logo ? entry.Logo : backdrop ? entry.Row.Backdrop : entry.Type == "Episode" ? entry.Still : entry.Row.Poster;
             // Only TMDB pictures are ever fetched.
             var m = Regex.Match(url ?? "", @"^https://image\.tmdb\.org/t/p/w\d+/([A-Za-z0-9_-]+\.(jpg|png|webp|svg))$");
             if (!m.Success) return Results.NotFound();
             var wanted = maxWidth ?? fillWidth ?? width ?? 500;
-            int[] sizes = backdrop || entry_is_wide(all, id) ? [300, 780, 1280] : [185, 342, 500, 780];
+            int[] sizes = logo ? [185, 300, 500] : backdrop || entry_is_wide(all, id) ? [300, 780, 1280] : [185, 342, 500, 780];
             var size = sizes.FirstOrDefault(s => s >= wanted, sizes[^1]);
             var file = Path.Combine(images, $"w{size}-{m.Groups[1].Value}");
             if (!File.Exists(file))
@@ -592,11 +593,15 @@ static class JellyfinApi
             {
                 Set("SeriesId", series.Id); Set("SeriesName", series.Name); Set("SeasonId", e.Season?.Id); Set("SeasonName", e.Season?.Name); Set("ParentId", (e.Season ?? series).Id);
                 if (series.Row.Backdrop != null) { Set("ParentBackdropItemId", series.Id); Set("ParentBackdropImageTags", new[] { Ids.Tag(series.Row.Backdrop) }); }
+                if (series.Logo != null) { Set("ParentLogoItemId", series.Id); Set("ParentLogoImageTag", Ids.Tag(series.Logo)); }
                 if (series.Row.Poster != null) Set("SeriesPrimaryImageTag", Ids.Tag(series.Row.Poster));
             }
             else Set("ParentId", Ids.Library(e.Row.LibraryId));
             var poster = e.Type == "Episode" ? e.Still : e.Row.Poster;
-            Set("ImageTags", poster == null ? new Dictionary<string, string>() : new() { ["Primary"] = Ids.Tag(poster) });
+            var tags = new Dictionary<string, string>();
+            if (poster != null) tags["Primary"] = Ids.Tag(poster);
+            if (e.Logo != null) tags["Logo"] = Ids.Tag(e.Logo);
+            Set("ImageTags", tags);
             Set("BackdropImageTags", e.Series != null || e.Row.Backdrop == null ? Array.Empty<string>() : [Ids.Tag(e.Row.Backdrop)]);
             Set("UserData", Data(e));
             if (e.Type is "Movie" or "Episode") Set("MediaSources", new[] { Source(e) });
