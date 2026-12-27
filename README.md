@@ -38,6 +38,11 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.70 — podmenu pluginów
+
+- Strony pluginów są w podmenu, które rozwija się po kliknięciu „Pluginy”.
+- Poprawka: strona pluginu bywała pusta po ponownym wejściu.
+
 ## KINORA Server 0.6.69 — własne strony pluginów
 
 - Plugin może mieć własną stronę w panelu. Otworzysz ją z menu albo przyciskiem „Otwórz” na stronie Pluginy.

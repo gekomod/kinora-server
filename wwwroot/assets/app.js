@@ -100,7 +100,7 @@ function openView() {
   const [name, id] = location.hash.slice(1).split(':'); const changed = view !== name || pageId !== (id || ''); view = TITLE[name] ? name : 'dash'; pageId = id || ''; clearTimeout(pageTimer);
   document.querySelectorAll('.page').forEach(p => { p.hidden = p.id !== view; });
   document.querySelectorAll('#rail a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + view + (pageId && ':' + pageId) ? 'page' : 'false'));
-  document.title = TITLE[view] + ' – Kinora';
+  document.title = TITLE[view] + ' – Kinora'; openSub();
   $('#rail').classList.remove('open'); $('#railToggle').setAttribute('aria-expanded', 'false');
   if (changed) { notice(''); askDone?.(false); scrollTo({ top: 0 }); }
   load();
@@ -585,10 +585,13 @@ $('#plcForm').onsubmit = async e => {
   try { const r = await api('/admin/plugins/' + encodeURIComponent(e.target.dataset.id) + '/settings', { method: 'PUT', body }); if (r.error) $('#plcMsg').textContent = r.error; else { $('#plConfig').close(); notice('Zapisano.'); } }
   catch (x) { $('#plcMsg').textContent = x.message; } finally { b.disabled = false; load(true); }
 };
+/* The pages of plugins show in the menu only while somebody is around Pluginy. */
+function openSub() { const on = view === 'plugins' || view === 'plugin'; $('#rail a[href="#plugins"]').classList.toggle('unfolded', on); document.querySelectorAll('#rail .sub-link').forEach(a => { a.hidden = !on; }); }
 /* A page written by a plugin. It lives in a frame without access to the panel, and can only ask its own plugin. */
 function pageLinks() {
   document.querySelectorAll('#rail .sub-link').forEach(a => a.remove());
-  $('#rail a[href="#plugins"]').insertAdjacentHTML('afterend', plugs.filter(p => p.page).map(p => `<a class="sub-link" href="#plugin:${esc(p.id)}" aria-current="${view === 'plugin' && pageId === p.id ? 'page' : 'false'}"><span>${esc(p.name)}</span></a>`).join(''));
+  $('#rail a[href="#plugins"]').classList.toggle('has-sub', plugs.some(p => p.page));
+  $('#rail a[href="#plugins"]').insertAdjacentHTML('afterend', plugs.filter(p => p.page).map(p => `<a class="sub-link" href="#plugin:${esc(p.id)}" aria-current="${view === 'plugin' && pageId === p.id ? 'page' : 'false'}"><span>${esc(p.name)}</span></a>`).join('')); openSub();
 }
 const FRAME = `<script>(()=>{
 const send=m=>parent.postMessage({kinora:1,...m},'*'),size=()=>send({height:Math.ceil(document.documentElement.getBoundingClientRect().height)});
@@ -596,16 +599,18 @@ document.addEventListener('submit',e=>e.preventDefault());
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;e.preventDefault();const values={};if(b.form){if(!b.form.reportValidity())return;new FormData(b.form).forEach((v,k)=>{if(typeof v==='string')values[k]=v})}if(b.name)values[b.name]=b.value;b.disabled=true;send({action:b.dataset.action,values})});
 addEventListener('DOMContentLoaded',()=>{new ResizeObserver(size).observe(document.documentElement);size()});
 })()<\/script>`;
+/* Always a new frame: a changed srcdoc can get lost in the browser, and it fills the Back button. */
+function showFrame(html) { const old = $('#ppFrame'), f = old.cloneNode(); f.srcdoc = html; old.replaceWith(f); }
 async function openPage(action = '', values = {}) {
   const id = pageId; clearTimeout(pageTimer);
   try {
     const r = await post(`/admin/plugins/${encodeURIComponent(id)}/page`, { action, values }); if (view !== 'plugin' || pageId !== id) return;
     $('#ppTitle').textContent = r.name; $('#ppMsg').textContent = ''; document.title = r.name + ' – Kinora';
-    $('#ppFrame').srcdoc = `<!doctype html><html lang="pl" data-theme="${esc(document.documentElement.dataset.theme || '')}"><head><meta charset="utf-8"><base target="_blank"><link rel="stylesheet" href="${location.origin}/assets/app.css"><style>html,body{background:transparent;min-height:0}</style>${FRAME}</head><body>${r.html}</body></html>`;
+    showFrame(`<!doctype html><html lang="pl" data-theme="${esc(document.documentElement.dataset.theme || '')}"><head><meta charset="utf-8"><base target="_blank"><link rel="stylesheet" href="${location.origin}/assets/app.css"><style>html,body{background:transparent;min-height:0}</style>${FRAME}</head><body>${r.html}</body></html>`);
     const again = +/\sdata-refresh="(\d+)"/.exec(r.html)?.[1]; if (again) pageTimer = setTimeout(() => openPage(), Math.max(2, again) * 1000);
-  } catch (x) { if (view === 'plugin' && pageId === id) { $('#ppMsg').textContent = x.message; if (action) $('#ppFrame').srcdoc = $('#ppFrame').srcdoc; } }
+  } catch (x) { if (view === 'plugin' && pageId === id) { $('#ppMsg').textContent = x.message; if (action) showFrame($('#ppFrame').srcdoc); } }
 }
-LOAD.plugin = () => { if ($('#ppFrame').dataset.id !== pageId) { $('#ppFrame').dataset.id = pageId; $('#ppFrame').srcdoc = ''; $('#ppTitle').textContent = 'Plugin'; } return openPage(); };
+LOAD.plugin = () => { if ($('#ppFrame').dataset.id !== pageId) { $('#ppFrame').dataset.id = pageId; showFrame(''); $('#ppTitle').textContent = 'Plugin'; } return openPage(); };
 addEventListener('message', e => {
   if (e.source !== $('#ppFrame').contentWindow || !e.data?.kinora || view !== 'plugin') return;
   if (e.data.height) $('#ppFrame').style.height = Math.min(20000, Math.max(80, +e.data.height || 0)) + 'px';
