@@ -44,6 +44,10 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 - Import z Jellyfin nie zakłada od nowa konta, które usunięto lub któremu zmieniono login.
 - Serwer oddaje pamięć kilka sekund po zbudowaniu pluginów. Wcześniej potrafił ją trzymać bardzo długo.
 
+## KINORA Server 0.6.71 — logo filmów
+
+- Serwer pobiera z TMDB logo filmów i seriali i podaje je aplikacjom. Dla filmów, które już są w bibliotece, robi to sam w tle.
+
 ## KINORA Server 0.6.70 — podmenu pluginów
 
 - Strony pluginów są w podmenu, które rozwija się po kliknięciu „Pluginy”.

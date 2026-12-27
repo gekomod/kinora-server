@@ -421,6 +421,12 @@ sealed class TmdbMetadata(HttpClient http,Database db,ImdbCatalog imdb){
   var(doc,error)=await GetAsync($"https://api.themoviedb.org/3/{path}{(path.Contains('?')?'&':'?')}api_key={key}&language={lang}",ct);
   if(doc is null)return error?.StartsWith("TMDB HTTP 404")==true?null:throw new PluginException(error??"TMDB nie odpowiada.");
   using(doc)return doc.RootElement.Clone();}
+ /// <summary>Empty when TMDB has no logo for the title; null when it could not be asked.</summary>
+ public async Task<string?> LogoAsync(int id,bool series,string lang,CancellationToken ct){
+  var(key,_)=await AccessAsync();if(key is null)return null;
+  var(doc,error)=await GetAsync($"https://api.themoviedb.org/3/{(series?"tv":"movie")}/{id}/images?api_key={key}&include_image_language={Uri.EscapeDataString(lang.Split('-')[0])},en,null",ct);
+  if(doc is null)return error?.StartsWith("TMDB HTTP 404")==true?"":null;
+  using(doc)return TitleLogo.Pick(doc.RootElement,lang);}
  public async Task<List<SeasonEpisode>?> SeasonAsync(int id,int season,string lang,CancellationToken ct){
   var key=await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY");if(string.IsNullOrWhiteSpace(key))return null;
   var (doc,_)=await GetAsync($"https://api.themoviedb.org/3/tv/{id}/season/{season}?api_key={Uri.EscapeDataString(key)}&language={Uri.EscapeDataString(lang)}",ct);if(doc is null)return null;
