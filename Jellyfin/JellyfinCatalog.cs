@@ -258,6 +258,40 @@ public sealed class JellyfinCatalog(string connectionString)
         await tx.CommitAsync();
     }
 
+    /// <summary>Watched elsewhere. Never takes anything back: what happened here later wins. Returns how many titles changed.</summary>
+    public async Task<int> ImportWatchedAsync(long user, IEnumerable<Kinora.Plugins.WatchedItem> items, string source)
+    {
+        var known = (await GetAsync()) is var all ? all.Movies.Concat(all.Series.SelectMany(s => s.Episodes)).ToDictionary(e => e.Row.Id) : [];
+        var states = await StatesAsync(user);
+        var count = 0;
+        await using var c = await OpenAsync();
+        await using var tx = c.BeginTransaction();
+        foreach (var item in items)
+        {
+            if (!known.TryGetValue(item.MediaId, out var entry) || !item.Completed && item.Position <= TimeSpan.Zero) continue;
+            var when = item.When is { } w ? w.ToUniversalTime() is var utc && utc > DateTime.UtcNow ? DateTime.UtcNow : utc : (DateTime?)null;
+            var old = states.GetValueOrDefault(entry.StateKey);
+            var before = DateTime.TryParse(old?.LastPlayed, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d) ? d : (DateTime?)null;
+            if (before != null ? !(when > before) : old is { Played: true } or { PositionTicks: > 0 }) continue;
+            var played = item.Completed || old?.Played == true;
+            var length = entry.Ticks is { } ticks ? TimeSpan.FromTicks(ticks) : TimeSpan.Zero;
+            // Without a date it is marked as watched, but it has no place in the history.
+            var x = Command(c, """
+                INSERT INTO app_user_data(user_id,item_key,played,position_ticks,last_played_utc)VALUES($u,$k,$p,$t,$w)
+                ON CONFLICT(user_id,item_key) DO UPDATE SET played=excluded.played,position_ticks=excluded.position_ticks,last_played_utc=COALESCE(excluded.last_played_utc,last_played_utc);
+                INSERT INTO watch_history(user_id,media_id,device_name,device_type,platform,client_name,started_utc,ended_utc,watched_seconds,duration_seconds,completed)
+                SELECT $u,$m,$s,'import',$s,$s,$b,$w,$ws,$ds,$c WHERE $w IS NOT NULL
+                """, ("$u", user), ("$k", entry.StateKey), ("$p", played ? 1 : 0), ("$t", Math.Max(0, item.Position.Ticks)), ("$w", when?.ToString("O")), ("$m", entry.Row.Id), ("$s", source),
+                ("$b", when is { } end ? (end - (item.Completed ? length : item.Position)).ToString("O") : null), ("$ws", (item.Completed ? length : item.Position).TotalSeconds), ("$ds", length.TotalSeconds), ("$c", item.Completed ? 1 : 0));
+            x.Transaction = tx;
+            await x.ExecuteNonQueryAsync();
+            states[entry.StateKey] = new(old?.Favorite == true, played, item.Position.Ticks, (when ?? before)?.ToString("O"));
+            count++;
+        }
+        await tx.CommitAsync();
+        return count;
+    }
+
     // --- file details and episode names, filled in by the background worker ---
 
     public async Task SaveProbeAsync(long id, ProbeData data)

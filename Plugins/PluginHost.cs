@@ -103,6 +103,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             "tydzien" => new { id = x.Id, name = "Podsumowanie tygodnia", description = "Raz w tygodniu pisze na Discord lub Telegram, co doszło i co oglądano." },
             "odcinki" => new { id = x.Id, name = "Brakujące odcinki", description = "Raz dziennie porównuje seriale z TMDB i pisze, których odcinków brakuje." },
             "obejrzec" => new { id = x.Id, name = "Co obejrzeć", description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki." },
+            "jellyfin" => new { id = x.Id, name = "Import użytkowników z Jellyfin", description = "Przenosi konta i historię oglądania. Stare hasła działają dalej." },
             _ => new { id = x.Id, name = x.Id, description = "" } }), x.n));
 
     public Task<object> InstallExampleAsync(string id, CancellationToken cancel)
@@ -396,7 +397,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         {
             Directory.CreateDirectory(_root);
             foreach (var left in Directory.GetDirectories(_root, ".new-*")) Remove(left);
-            events.Written += OnLog; identity.PlaybackChanged += OnPlayback; scans.Finished += OnScan;
+            events.Written += OnLog; identity.PlaybackChanged += OnPlayback; scans.Finished += OnScan; identity.CheckElsewhere = CheckPasswordAsync;
             _known = (await MediaAsync()).Select(x => x.Path).ToHashSet();
             await _gate.WaitAsync(stop);
             try
@@ -430,7 +431,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         catch (Exception e) { logger.LogError(e, "Pluginy nie działają"); await events.WriteAsync("error", "server", "Pluginy nie działają", e.Message); }
         finally
         {
-            events.Written -= OnLog; identity.PlaybackChanged -= OnPlayback; scans.Finished -= OnScan;
+            events.Written -= OnLog; identity.PlaybackChanged -= OnPlayback; scans.Finished -= OnScan; identity.CheckElsewhere = null;
             await Task.WhenAll(_running.Keys.ToList().Select(StopPluginAsync));
         }
     }
@@ -468,6 +469,36 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
 
     Task LogAsync(string level, string category, string title, string? detail) => events.WriteAsync(level, category, title, detail);
 
+    async Task<bool> CheckPasswordAsync(string id, string login, string password)
+    {
+        if (!_running.TryGetValue(id, out var run))
+        {
+            await events.WriteAsync("warning", "plugins", "Nie sprawdzono hasła", $"{login}: plugin {id} nie działa. Włącz go albo ustaw hasło na stronie Użytkownicy.");
+            return false;
+        }
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(run.Stop.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        try { return await Task.Run(() => run.Plugin.CheckPasswordAsync(login, password, limit.Token)).WaitAsync(limit.Token); }
+        catch (Exception e)
+        {
+            await events.WriteAsync("warning", "plugins", "Nie sprawdzono hasła", $"{login}: {(e is OperationCanceledException ? "brak odpowiedzi w ciągu 15 sekund." : e.Message)}");
+            return false;
+        }
+    }
+
+    async Task<bool> AddUserAsync(string id, string login, string name, IReadOnlyCollection<string>? libraries)
+    {
+        if (login.Length is 0 or > 64 || login.Trim() != login || login.Any(char.IsControl)) throw new PluginException($"Nieprawidłowy login: „{login}”.");
+        var wanted = libraries?.Select(JellyfinCatalog.Fold).ToHashSet();
+        var allowed = wanted == null ? null : (await db.GetLibrariesAsync()).Where(l => wanted.Contains(JellyfinCatalog.Fold(l.Name))).Select(l => l.Id).ToList();
+        if (await identity.AddPluginUserAsync(login, name.Length > 80 ? name[..80] : name, id, allowed) == null) return false;
+        await events.WriteAsync("information", "auth", "Dodano konto z pluginu", $"{login}; plugin: {id}");
+        return true;
+    }
+
+    async Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source) =>
+        await catalog.ImportWatchedAsync(await identity.UserIdAsync(login) ?? throw new PluginException($"Nie ma konta „{login}”."), watched, source);
+
     async Task<HashSet<long>> WatchedAsync(string? user) => await catalog.WatchedAsync(user) ?? throw new PluginException($"Nie ma konta „{user}”.");
     Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => services.GetRequiredService<TmdbMetadata>().AskAsync(path, stop);
 
@@ -490,6 +521,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public async Task<IReadOnlyList<MediaItem>> GetMediaAsync() => await host.MediaAsync();
         public async Task<IReadOnlySet<long>> GetWatchedAsync(string? user) => await host.WatchedAsync(user);
         public Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => host.TmdbAsync(path, stop);
+        public Task<bool> AddUserAsync(string login, string name, IReadOnlyCollection<string>? libraries) => host.AddUserAsync(id, login, name, libraries);
+        public Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source) => host.AddWatchedAsync(login, watched, source);
         public Task LogAsync(string title, string? detail, bool warning) => host.LogAsync(warning ? "warning" : "information", "plugins", title, $"{info.Name}{(detail == null ? "" : ": " + detail)}");
         public override string ToString() => id;
     }
