@@ -77,6 +77,17 @@ quick="$(tv /QuickConnect/Initiate '{}')"; secret="$(echo "$quick" | json "['Sec
 [ -z "$(tv /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$secret\"}")" ]
 post /api/v1/admin/quick-connect/approve "{\"code\":\"$(echo "$quick" | json "['Code']")\",\"userId\":$me}"; echo
 tv /Users/AuthenticateWithQuickConnect "{\"Secret\":\"$secret\"}" | json "['AccessToken']" >/dev/null
+# Prawdziwy adres zza pośrednika: nagłówek liczy się dopiero, gdy administrator zaufa temu, kto go wysłał.
+who(){ curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -H "X-Forwarded-For: $1" -d "{\"username\":\"$2\",\"password\":\"zle\"}" $url/api/v1/auth/login; curl -fsS -H "Authorization: Bearer $token" "$url/api/v1/admin/events?category=auth" | grep -oE "Użytkownik: $2; adres: [0-9a-f.:]+" | sed 's/.*adres: //'; }
+proxies(){ curl -sS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "{\"addresses\":[$1]}" $url/api/v1/settings/proxies; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' $url/api/v1/settings/proxies)" = 401 ]
+peer="$(who 203.0.113.7 obcy1)"; echo "Pośrednik: $peer"; [ -n "$peer" ] && [ "$peer" != 203.0.113.7 ]
+curl -fsS -H "Authorization: Bearer $token" $url/api/v1/settings/proxies | grep -q "\"address\":\"$peer\""
+proxies '"router"' | grep -q '"error"'; proxies '"0.0.0.0/0"' | grep -q '"error"'
+proxies "\"$peer\"" | grep -q '"trusted":true'
+[ "$(who 203.0.113.7 obcy2)" = 203.0.113.7 ]
+[ "$(who '1.2.3.4, 203.0.113.8' obcy3)" = 203.0.113.8 ] || { echo "Uwierzył w adres dopisany przez obcego"; exit 1; }
+[ "$(who 'bzdura' obcy4)" = "$peer" ]; [ "$(who '2001:db8::5' obcy5)" = 2001:db8::5 ]
 # Pluginy: serwer w kontenerze sam buduje DLL, a plugin działa dopiero po włączeniu i przeżywa restart.
 plugins=$url/api/v1/admin/plugins; as(){ curl -sS -H "Authorization: Bearer $token" "$@"; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' $plugins)" = 401 ]

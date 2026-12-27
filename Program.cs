@@ -29,7 +29,7 @@ builder.Services.AddSingleton<LibraryWatcher>(); builder.Services.AddHostedServi
 builder.Services.AddSingleton(sp => new TrickplayService(dataDir));
 builder.Services.AddHostedService(_ => new MonitorHistoryWorker(cs));
 builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Transcoder>(s,dataDir)); builder.Services.AddHostedService(s=>s.GetRequiredService<Transcoder>());
-builder.Services.AddSingleton<QuickConnect>(); PlaybackFiles.Downloaded=Path.Combine(dataDir,"subtitles");
+builder.Services.AddSingleton<TrustedProxies>(); builder.Services.AddSingleton<QuickConnect>(); PlaybackFiles.Downloaded=Path.Combine(dataDir,"subtitles");
 builder.Services.AddHttpClient("opensubtitles",c=>{c.Timeout=TimeSpan.FromSeconds(25);c.MaxResponseContentBufferSize=8_000_000;c.DefaultRequestHeaders.UserAgent.ParseAdd("KINORA v"+AppInfo.Version);});
 builder.Services.AddSingleton<OpenSubtitles>(); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Trash>(s,cs)); builder.Services.AddHostedService(s=>s.GetRequiredService<Trash>());
  builder.Services.AddSingleton(new JellyfinCatalog(cs)); builder.Services.AddHostedService<JellyfinDetailsWorker>();
@@ -56,6 +56,10 @@ if(!string.IsNullOrWhiteSpace(resetAdminUser)||!string.IsNullOrWhiteSpace(resetA
 }
 // Administrator credentials are created explicitly in the first-run wizard.
 // Never generate an unknown password or silently create a default admin account.
+
+// Behind a reverse proxy everybody would have the address of the proxy.
+var proxies=app.Services.GetRequiredService<TrustedProxies>();proxies.Set((await db.GetSettingAsync(TrustedProxies.Setting)??"").Split(','));
+app.Use((ctx,next)=>{proxies.Apply(ctx);return next(ctx);});
 
 // Central guard: administrative routes that carry no check of their own require an administrator token.
 app.Use(async(ctx,next)=>{
@@ -170,6 +174,8 @@ app.MapGet("/api/v1/server/status",async()=>Results.Ok(new{name=await db.GetSett
 app.MapGet("/api/v1/server/capabilities",()=>Results.Ok(new{apiVersion="v1",serverRole="media-server",webPlayback=false,clientPlayback=true,features=new{httpRangeStreaming=true,playbackProgress=true,externalSubtitles=true,manualMetadataIdentification=true}}));
 app.MapGet("/api/v1/settings",async()=>Results.Ok(new{serverName=await db.GetSettingAsync("server_name")??"KINORA Server",version=AppInfo.Version,dataDirectory=dataDir,listen,tmdbApiKeyConfigured=!string.IsNullOrWhiteSpace(await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY")),metadataLanguage=await db.GetSettingAsync("metadata_language")??"pl-PL",metadataEnabled=!string.IsNullOrWhiteSpace(await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY"))}));
 app.MapPut("/api/v1/settings",async(SettingsUpdate r)=>{if(r.ServerName is not null){var serverName=r.ServerName.Trim();if(serverName.Length is <1 or >80)return Results.BadRequest(new{error="Nazwa serwera musi mieć od 1 do 80 znaków."});await db.SetSettingAsync("server_name",serverName);}if(r.TmdbApiKey is not null)await db.SetSettingAsync("tmdb_api_key",r.TmdbApiKey.Trim());if(!string.IsNullOrWhiteSpace(r.MetadataLanguage))await db.SetSettingAsync("metadata_language",r.MetadataLanguage.Trim());return Results.Ok(new{status="saved",settings=new{tmdbApiKeyConfigured=!string.IsNullOrWhiteSpace(await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY")),metadataLanguage=await db.GetSettingAsync("metadata_language")??"pl-PL"}});});
+app.MapGet("/api/v1/settings/proxies",()=>Results.Ok(proxies.View()));
+app.MapPut("/api/v1/settings/proxies",async(TrustedProxiesUpdate r,EventLogStore events)=>{if(proxies.Set(r.Addresses??[]) is{}wrong)return Results.BadRequest(new{error=$"„{wrong}” to nie adres IP. Wpisz np. 192.168.1.10 albo zakres 172.18.0.0/16."});var saved=string.Join(",",proxies.Addresses);await db.SetSettingAsync(TrustedProxies.Setting,saved);await events.WriteAsync("information","server","Zmieniono zaufanych pośredników",saved.Length==0?"brak":saved);return Results.Ok(proxies.View());});
 app.MapPost("/api/v1/metadata/tmdb/test",async(TmdbMetadata tmdb)=>{var result=await tmdb.LookupAsync("Inception",2010,false);return result is null?Results.BadRequest(new{ok=false,error=tmdb.LastError??"TMDB nie zwróciło wyników. Sprawdź klucz API."}):Results.Ok(new{ok=true,message="Połączenie z TMDB działa.",sample=result});});
 app.MapGet("/api/v1/metadata/tmdb/search",async(string title,int? year,bool? series,TmdbMetadata tmdb,CancellationToken ct)=>Results.Ok(await tmdb.SearchAsync(title,year,series??false,ct)));
 app.MapGet("/api/v1/storage/mounts",()=>Results.Ok(new{mounts=StorageBrowser.GetNetworkMounts()}));

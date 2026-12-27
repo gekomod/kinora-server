@@ -138,6 +138,15 @@
         </section>
         <div class="row"><button class="pill main" type="submit">Zapisz i sprawdź</button></div>
       </form>
+      <form id="proxyForm" class="stack">
+        <section class="card form">
+          <h2 class="h">Adresy osób spoza domu</h2>
+          <p class="muted">Dotyczy domeny z pośrednikiem, np. Nginx Proxy Manager, Caddy lub Traefik. Bez tego przy każdym widać adres pośrednika. Wpisz jego adres, a KINORA odczyta od niego prawdziwy. Nie wpisuj adresu routera: wtedy każdy z internetu mógłby podać fałszywy adres.</p>
+          <label class="line"><span>Zaufany pośrednik</span><input id="pxList" autocomplete="off" maxlength="400" placeholder="np. 192.168.1.10"></label>
+          <div id="pxSeen"></div>
+        </section>
+        <div class="row"><button class="pill main" type="submit">Zapisz</button></div>
+      </form>
     </section>
 
     <section id="users" class="page" hidden>
