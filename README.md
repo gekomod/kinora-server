@@ -49,6 +49,13 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.75 — ranga administratora
+
+- Użytkownicy → „Edytuj” → „Ranga”: właściciel serwera może dać komuś rangę administratora i ją odebrać. Ta osoba loguje się ponownie na stronie serwera i widzi panel.
+- Właściciel to konto z kreatora pierwszego uruchomienia. Inny administrator go nie zmieni, nie zablokuje, nie usunie ani nie wyloguje. To samo dotyczy pozostałych administratorów.
+- Tylko właściciel dodaje, włącza, aktualizuje i usuwa pluginy, pobiera, przywraca i usuwa kopie bazy oraz instaluje aktualizacje.
+- Administrator widzi wszystkie biblioteki. Po odebraniu rangi ustaw ograniczenia na nowo.
+
 ## KINORA Server 0.6.74 — prawdziwy adres IP za pośrednikiem
 
 - Przy domenie z pośrednikiem (Nginx Proxy Manager, Caddy, Traefik) panel pokazuje prawdziwy adres osoby, a nie pośrednika. Włącz to w Ogólne → Adresy osób spoza domu; KINORA sama podpowie wykryty adres.

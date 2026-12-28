@@ -42,6 +42,7 @@ for _ in $(seq 40); do [ "$(codecs '' | json "['read']")" = 2 ] && break; sleep 
 codecs '' | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['read']==2 and {'name':'H.264','files':1,'server':True} in d['video'], d; tv=d['devices'][0]; assert tv['ok']==1 and tv['server']==1, d"
 codecs /server | python3 -c "import json,sys; d=json.load(sys.stdin); m={'h264','hevc','av1','vp9','mpeg4','vc1','dts','truehd','eac3','opus'}-set(d['video']+d['audio']); assert not m, m; print('FFmpeg', d['version'])"
 python3 "$(dirname "$0")/docker-test-media.py" $url $name
+python3 "$(dirname "$0")/docker-test-ranks.py" $url tester smoke-test-password
 # Nowy film trafia do biblioteki bez klikania, a usunięty z niej znika. Pusty folder (odłączony dysk) niczego nie kasuje.
 items(){ curl -fsS $url/api/v1/server/status | json "['mediaItems']"; }
 until_items(){ for _ in $(seq 80); do [ "$(items)" = "$1" ] && return; sleep 1; done; echo "Automatyczne sprawdzanie: jest $(items), miało być $1"; exit 1; }

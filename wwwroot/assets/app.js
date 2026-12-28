@@ -6,6 +6,8 @@ const num = n => Number(n || 0).toLocaleString('pl-PL');
 const TOKEN = 'kinora_admin_token';
 const token = () => sessionStorage.getItem(TOKEN);
 let me = null, view = 'dash';
+/* The owner manages everybody, another administrator only ordinary accounts and their own. */
+const canManage = x => me.owner || x.id === me.userId || x.role !== 'admin';
 
 /* ---------- formatting ---------- */
 function bytes(n) { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; let i = 0, v = Number(n) || 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return v.toLocaleString('pl-PL', { maximumFractionDigits: v < 10 && i ? 1 : 0 }) + ' ' + u[i]; }
@@ -93,7 +95,7 @@ const ICON = {
 };
 const TITLE = { plugin: 'Plugin', dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
 const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
-$('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
+$('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only owner-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
 const LOAD = {}; let pageId = '', pageTimer;
 function openView() {
   if (!me) return;
@@ -142,7 +144,7 @@ async function start() {
   if (setup && !setup.completed) { $('#setup').hidden = false; setupInit(setup); return; }
   if (!token()) return showLogin();
   try { const who = await api('/me'); if (who.role !== 'admin') return showMine(who); me = await api('/admin/me'); } catch { sessionStorage.removeItem(TOKEN); return showLogin(); }
-  $('#gate').hidden = true; $('#setup').hidden = true; $('#app').hidden = false;
+  $('#gate').hidden = true; $('#setup').hidden = true; $('#app').hidden = false; document.documentElement.classList.toggle('not-owner', !me.owner);
   $('#avatar').textContent = (me.displayName || me.username).charAt(0).toUpperCase(); $('#accountName').textContent = me.displayName || me.username;
   openView(); if (view !== 'plugins') api('/admin/plugins').then(d => { plugs = d.items; pageLinks(); }).catch(() => {}); status();
 }
@@ -237,10 +239,10 @@ $('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/te
 /* ---------- users ---------- */
 const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null;
 const TOOLS = { hist: 'M12 4a8 8 0 1 1-7.4 5M4 4v5h5M12 8v4l3 2', edit: ICON.fix, remove: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5', access: 'M4 5h16v14H4zM10 9l5 3-5 3z', block: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z', open: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z' };
-const tool = (act, x, label, look = act) => `<button class="tool" data-act="${act}" data-id="${x.id}" data-name="${esc(x.displayName)}" data-login="${esc(x.username)}" data-watched="${x.watchCount}" data-on="${x.enabled ? '' : '1'}" data-tip="${label}" aria-label="${label}: ${esc(x.displayName)}">${icon(TOOLS[look])}</button>`;
+const tool = (act, x, label, look = act) => `<button class="tool" data-act="${act}" data-id="${x.id}" data-name="${esc(x.displayName)}" data-login="${esc(x.username)}" data-role="${x.role}" data-watched="${x.watchCount}" data-on="${x.enabled ? '' : '1'}" data-tip="${label}" aria-label="${label}: ${esc(x.displayName)}">${icon(TOOLS[look])}</button>`;
 LOAD.users = async () => {
   const [u] = await Promise.all([api('/admin/users'), loadHistory()]);
-  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="tools">${tool('hist', x, 'Historia')}${tool('edit', x, 'Edytuj')}${x.role === 'admin' ? '' : tool('access', x, 'Biblioteki')}${x.id === me.userId ? '' : tool('toggle', x, x.enabled ? 'Zablokuj' : 'Odblokuj', x.enabled ? 'block' : 'open')}${x.id === me.userId ? '' : tool('remove', x, 'Usuń')}</div></div>`).join('');
+  $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.owner ? 'Właściciel' : x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="tools">${tool('hist', x, 'Historia')}${canManage(x) ? tool('edit', x, 'Edytuj') : ''}${x.role === 'admin' ? '' : tool('access', x, 'Biblioteki')}${x.id === me.userId || !canManage(x) ? '' : tool('toggle', x, x.enabled ? 'Zablokuj' : 'Odblokuj', x.enabled ? 'block' : 'open')}${x.id === me.userId || !canManage(x) ? '' : tool('remove', x, 'Usuń')}</div></div>`).join('');
 };
 async function loadHistory() {
   const h = await api('/admin/activity/history?limit=100' + (histUser ? '&userId=' + histUser.id : ''));
@@ -260,21 +262,26 @@ $('#acForm').onsubmit = async e => {
   try { await api(`/admin/users/${accessId}/libraries`, { method: 'PUT', body: { all: $('#acAll').checked, libraries: [...document.querySelectorAll('#acList input:checked')].map(i => +i.value) } }); $('#access').close(); notice('Zapisano dostęp do bibliotek.'); }
   catch (x) { $('#acMsg').textContent = x.message; } finally { e.submitter.disabled = false; }
 };
-let editing = null;
+let editing = null, editRole = '';
+const RANK = 'Administrator zarządza całym serwerem: kontami domowników, bibliotekami i usuwaniem filmów z dysku.';
+const rankReady = () => { $('#pwSend').textContent = 'Zapisz'; $('#pwMsg').textContent = ''; };
+$('#pwRole').onchange = rankReady;
 $('#pwForm').onsubmit = async e => {
-  e.preventDefault(); e.submitter.disabled = true;
-  try { await api('/admin/users/' + editing, { method: 'PUT', body: { displayName: $('#pwName').value, username: $('#pwLogin').value, password: $('#pwNew').value } }); $('#password').close(); notice('Zapisano zmiany konta.'); load(true); }
-  catch (x) { $('#pwMsg').textContent = x.message; } finally { e.submitter.disabled = false; }
+  e.preventDefault(); const b = $('#pwSend'), role = $('#pwRole').value;
+  if (role === 'admin' && editRole !== 'admin' && b.textContent === 'Zapisz') { b.textContent = 'Nadaj rangę'; $('#pwMsg').textContent = RANK; return; }
+  b.disabled = true;
+  try { await api('/admin/users/' + editing, { method: 'PUT', body: { displayName: $('#pwName').value, username: $('#pwLogin').value, password: $('#pwNew').value, ...(role === editRole ? {} : { role }) } }); $('#password').close(); notice(role === editRole ? 'Zapisano zmiany konta.' : role === 'admin' ? 'Nadano rangę administratora. Ta osoba musi zalogować się ponownie na stronie serwera.' : 'Odebrano rangę administratora.'); load(true); }
+  catch (x) { $('#pwMsg').textContent = x.message; } finally { b.disabled = false; }
 };
 actions('#userCards', {
-  edit: d => { editing = d.id; $('#pwName').value = d.name; $('#pwLogin').value = d.login; $('#pwNew').value = $('#pwMsg').textContent = ''; $('#password').showModal(); },
+  edit: d => { editing = d.id; editRole = $('#pwRole').value = d.role; $('#pwRank').hidden = !me.owner || +d.id === me.userId; rankReady(); $('#pwName').value = d.name; $('#pwLogin').value = d.login; $('#pwNew').value = $('#pwMsg').textContent = ''; $('#password').showModal(); },
   remove: async (d, b) => { if (!await ask(`Usunąć konto „${d.name}” na stałe? Zniknie jego historia (${num(+d.watched)}), ulubione i miejsca, w których przerwano. Filmy zostaną.`, 'Usuń konto')) return; if (histUser?.id === d.id) histUser = null; await run(b, () => del('/admin/users/' + d.id), `Usunięto konto ${d.name}.`); load(true); },
   access: openAccess,
   hist: d => { histUser = { id: d.id, name: d.name }; run(null, loadHistory); $('#histTitle').scrollIntoView({ block: 'center' }); },
   toggle: async (d, b) => { await run(b, () => api(`/admin/users/${d.id}/enabled`, { method: 'PUT', body: { enabled: !!d.on } }), d.on ? 'Konto odblokowane.' : 'Konto zablokowane.'); load(true); }
 });
 $('#histAll').onclick = () => { histUser = null; run(null, loadHistory); };
-$('#userForm').onsubmit = async e => { e.preventDefault(); const name = $('#uDisplay').value.trim(); if (await run(e.submitter, () => post('/admin/users', { username: $('#uName').value.trim(), displayName: name, password: $('#uPass').value }), `Dodano profil ${name}.`)) { e.target.reset(); load(true); } };
+$('#userForm').onsubmit = async e => { e.preventDefault(); const name = $('#uDisplay').value.trim(), role = me.owner ? $('#uRole').value : 'user'; if (role === 'admin' && !await ask(`Dodać ${name} jako administratora? ${RANK}`, 'Dodaj administratora')) return; if (await run(e.submitter, () => post('/admin/users', { username: $('#uName').value.trim(), displayName: name, password: $('#uPass').value, role }), `Dodano profil ${name}.`)) { e.target.reset(); load(true); } };
 
 /* ---------- devices ---------- */
 function agent(label) {
@@ -285,8 +292,9 @@ function agent(label) {
 }
 LOAD.devices = async () => {
   const [d, u] = await Promise.all([api('/admin/devices'), api('/admin/users')]);
-  if (document.activeElement !== $('#quickUser')) { const old = $('#quickUser').value || String(me.userId); $('#quickUser').innerHTML = u.users.filter(x => x.enabled).map(x => `<option value="${x.id}">${esc(x.displayName)}</option>`).join(''); $('#quickUser').value = old; }
-  $('#logins').innerHTML = d.logins.map(x => { const [ip, app] = agent(x.label); return `<tr><th scope="row">${esc(app)}</th><td>${esc(ip)}</td><td>${esc(x.displayName)}</td><td>${esc(when(x.createdUtc))}</td><td>${x.current ? '<span class="accent">To urządzenie</span>' : `<button class="pill" data-act="out" data-id="${x.id}">Wyloguj</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Nikt nie jest zalogowany.</td></tr>';
+  if (document.activeElement !== $('#quickUser')) { const old = $('#quickUser').value || String(me.userId); $('#quickUser').innerHTML = u.users.filter(x => x.enabled && canManage(x)).map(x => `<option value="${x.id}">${esc(x.displayName)}</option>`).join(''); $('#quickUser').value = old; }
+  const locked = new Set(u.users.filter(x => !canManage(x)).map(x => x.username));
+  $('#logins').innerHTML = d.logins.map(x => { const [ip, app] = agent(x.label); return `<tr><th scope="row">${esc(app)}</th><td>${esc(ip)}</td><td>${esc(x.displayName)}</td><td>${esc(when(x.createdUtc))}</td><td>${x.current ? '<span class="accent">To urządzenie</span>' : locked.has(x.username) ? '' : `<button class="pill" data-act="out" data-id="${x.id}">Wyloguj</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Nikt nie jest zalogowany.</td></tr>';
   $('#players').innerHTML = d.players.map(x => `<tr><th scope="row">${esc(x.deviceName)}</th><td>${esc([x.clientName || x.platform, x.appVersion].filter(Boolean).join(' '))}</td><td>${esc(x.user)}</td><td>${esc(when(x.lastSeenUtc))}</td><td>${num(x.sessions)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Żadna aplikacja nie zgłosiła jeszcze odtwarzania.</td></tr>';
 };
 $('#quickForm').onsubmit = async e => {
@@ -573,7 +581,7 @@ public class MojPlugin : KinoraPlugin
 }`;
 LOAD.plugins = async () => {
   const d = await api('/admin/plugins'); plugs = d.items; $('#plFolder').textContent = d.folder; pageLinks();
-  $('#plList').innerHTML = plugs.map((p, i) => `<div class="card item"><div class="txt"><h3>${esc(p.name)}</h3><p class="muted small">${[p.version && 'wersja ' + esc(p.version), p.author && 'autor: ' + esc(p.author)].filter(Boolean).join(' · ')}</p>${p.description ? `<p>${esc(p.description)}</p>` : ''}<p class="small pre ${p.error ? 'err' : p.running ? 'accent' : 'muted'}">${p.error ? esc(p.error) : p.running ? 'Działa' : p.isNew ? 'Nowy folder. Serwer zbuduje plugin przy włączeniu.' : p.enabled ? 'Uruchamia się' : 'Wyłączony'}</p></div><span class="row"><button class="pill ${p.enabled ? '' : 'main'}" data-act="toggle" data-i="${i}">${p.enabled ? 'Wyłącz' : 'Włącz'}</button>${p.page ? `<a class="pill main" href="#plugin:${esc(p.id)}">Otwórz</a>` : ''}${p.settings?.length ? `<button class="pill" data-act="config" data-i="${i}">Ustawienia</button>` : ''}${p.source ? `<button class="pill" data-act="update" data-i="${i}">Aktualizuj</button>` : ''}<button class="pill" data-act="remove" data-i="${i}">Usuń</button></span></div>`).join('') || '<p class="card empty">Nie masz jeszcze żadnych pluginów.</p>';
+  $('#plList').innerHTML = plugs.map((p, i) => `<div class="card item"><div class="txt"><h3>${esc(p.name)}</h3><p class="muted small">${[p.version && 'wersja ' + esc(p.version), p.author && 'autor: ' + esc(p.author)].filter(Boolean).join(' · ')}</p>${p.description ? `<p>${esc(p.description)}</p>` : ''}<p class="small pre ${p.error ? 'err' : p.running ? 'accent' : 'muted'}">${p.error ? esc(p.error) : p.running ? 'Działa' : p.isNew ? 'Nowy folder. Serwer zbuduje plugin przy włączeniu.' : p.enabled ? 'Uruchamia się' : 'Wyłączony'}</p></div><span class="row"><button class="pill owner-only ${p.enabled ? '' : 'main'}" data-act="toggle" data-i="${i}">${p.enabled ? 'Wyłącz' : 'Włącz'}</button>${p.page ? `<a class="pill main" href="#plugin:${esc(p.id)}">Otwórz</a>` : ''}${p.settings?.length ? `<button class="pill" data-act="config" data-i="${i}">Ustawienia</button>` : ''}${p.source ? `<button class="pill owner-only" data-act="update" data-i="${i}">Aktualizuj</button>` : ''}<button class="pill owner-only" data-act="remove" data-i="${i}">Usuń</button></span></div>`).join('') || '<p class="card empty">Nie masz jeszcze żadnych pluginów.</p>';
   $('#plReady').innerHTML = d.examples.filter(x => !plugs.some(p => p.name === x.name)).map(x => `<div class="row between"><span><b>${esc(x.name)}</b><br><span class="muted small">${esc(x.description)}</span></span><button class="pill" data-act="ready" data-id="${esc(x.id)}">Dodaj</button></div>`).join('');
 };
 const plugUrl = p => '/admin/plugins/' + encodeURIComponent(p.id);
@@ -637,8 +645,9 @@ $('#plFileForm').onsubmit = e => { e.preventDefault(); const f = $('#plFile').fi
 
 LOAD.keys = async () => {
   const [k, u] = await Promise.all([api('/admin/api-keys'), api('/admin/users')]);
-  $('#keyUser').innerHTML = u.users.filter(x => x.enabled).map(x => `<option value="${x.id}" ${x.id === me.userId ? 'selected' : ''}>${esc(x.displayName)}</option>`).join('');
-  $('#keyList').innerHTML = k.keys.map(x => { const dead = x.revoked || date(x.expiresUtc) < new Date(); return `<div class="card item"><strong class="txt">${esc(x.label)}</strong><span class="muted">${esc(x.username)} · utworzony ${esc(when(x.createdUtc))}${dead ? '' : ' · ważny do ' + date(x.expiresUtc).toLocaleDateString('pl-PL')}</span>${dead ? `<span class="warn">${x.revoked ? 'Unieważniony' : 'Wygasł'}</span>` : `<button class="pill" data-act="revoke" data-id="${x.id}" data-name="${esc(x.label)}">Unieważnij</button>`}</div>`; }).join('') || '<p class="card empty">Nie ma jeszcze żadnych kluczy.</p>';
+  $('#keyUser').innerHTML = u.users.filter(x => x.enabled && canManage(x)).map(x => `<option value="${x.id}" ${x.id === me.userId ? 'selected' : ''}>${esc(x.displayName)}</option>`).join('');
+  const locked = new Set(u.users.filter(x => !canManage(x)).map(x => x.username));
+  $('#keyList').innerHTML = k.keys.map(x => { const dead = x.revoked || date(x.expiresUtc) < new Date(); return `<div class="card item"><strong class="txt">${esc(x.label)}</strong><span class="muted">${esc(x.username)} · utworzony ${esc(when(x.createdUtc))}${dead ? '' : ' · ważny do ' + date(x.expiresUtc).toLocaleDateString('pl-PL')}</span>${dead ? `<span class="warn">${x.revoked ? 'Unieważniony' : 'Wygasł'}</span>` : locked.has(x.username) ? '' : `<button class="pill" data-act="revoke" data-id="${x.id}" data-name="${esc(x.label)}">Unieważnij</button>`}</div>`; }).join('') || '<p class="card empty">Nie ma jeszcze żadnych kluczy.</p>';
   $('#docAddress').textContent = location.host;
   $('#docCurl').textContent = `curl -H "Authorization: Bearer KLUCZ" ${location.origin}/api/v1/server/capabilities`;
 };
@@ -685,7 +694,7 @@ actions('#colors', Object.fromEntries(COLORS.map(([id]) => [id, () => theme(id)]
 const SOURCE = { manual: 'ręczna', automatic: 'automatyczna', prerestore: 'przed przywróceniem' };
 LOAD.settings = async () => {
   const d = await api('/admin/backups'); $('#backupAge').textContent = d.items.length ? 'Ostatnia: ' + when(d.items[0].createdUtc) : 'Nie ma jeszcze żadnej kopii.';
-  $('#backups').innerHTML = d.items.map(x => `<div class="entry"><span class="txt">${esc(when(x.createdUtc))}<small>${esc(SOURCE[x.source] || x.source)} · ${bytes(x.sizeBytes)}</small></span><span class="row"><button class="pill" data-act="get" data-file="${esc(x.fileName)}">Pobierz</button><button class="pill" data-act="restore" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Przywróć</button><button class="pill" data-act="drop" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Usuń</button></span></div>`).join('') || empty('Tutaj pojawią się kopie bazy.');
+  $('#backups').innerHTML = d.items.map(x => `<div class="entry"><span class="txt">${esc(when(x.createdUtc))}<small>${esc(SOURCE[x.source] || x.source)} · ${bytes(x.sizeBytes)}</small></span><span class="row owner-only"><button class="pill" data-act="get" data-file="${esc(x.fileName)}">Pobierz</button><button class="pill" data-act="restore" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Przywróć</button><button class="pill" data-act="drop" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Usuń</button></span></div>`).join('') || empty('Tutaj pojawią się kopie bazy.');
 };
 async function makeBackup(btn) { if (await run(btn, () => post('/admin/backups'), r => `Utworzono kopię zapasową (${bytes(r.sizeBytes)}).`)) load(true); }
 $('#backupNow').onclick = e => makeBackup(e.currentTarget);
