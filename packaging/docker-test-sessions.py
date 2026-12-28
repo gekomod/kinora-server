@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Sesje i historia: docker-test-sessions.py ADRES LOGIN HASŁO (administrator)."""
 import json, secrets, sys, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 url, login, password = sys.argv[1:4]
 
@@ -28,6 +29,9 @@ try:
     assert works(first) and works(second) and len(mine()) == 2, "dwa telewizory to dwie sesje"
     again = app(tv)
     assert works(again) and works(second) and not works(first) and len(mine()) == 2, "ponowne logowanie zastępuje poprzednie"
+    for _ in range(3):
+        with ThreadPoolExecutor(4) as pool: both = list(pool.map(app, [tv] * 4))
+        assert sum(map(works, both)) == 1, "z jednoczesnych logowań zostaje dokładnie jedno"
     a, b = app("tv"), app("tv")
     assert works(a) and works(b), "zbyt prosty identyfikator nie wylogowuje innych"
     assert all(x["lastUsedUtc"] for x in mine()), mine()
