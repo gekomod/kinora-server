@@ -227,6 +227,12 @@
       <div id="mediaPager" class="pager"></div>
     </section>
 
+    <section id="requests" class="page" hidden>
+      <h1 class="big title">Prośby o filmy</h1>
+      <label class="line card"><span>Domownicy mogą prosić o filmy i seriale<br><span class="muted small">W aplikacji, na ekranie „Szukaj”. Każdy może mieć 10 próśb naraz.</span></span><input type="checkbox" id="reqOn"></label>
+      <p id="reqKey" class="card warn" hidden>Prośby potrzebują klucza TMDB. Dodaj go na stronie Ogólne.</p>
+      <div id="reqList" class="stack"></div>
+    </section>
     <section id="fix" class="page" hidden>
       <div class="row between"><h1 class="big title">Do poprawy</h1><div class="row"><button class="pill" id="fixPage">Pobierz metadane dla tej strony</button><button class="pill" id="fixSubs" hidden>Pobierz polskie napisy dla tej strony</button></div></div>
       <div id="fixKind" class="choices" role="group" aria-label="Rodzaj braków"></div>

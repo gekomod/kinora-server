@@ -49,6 +49,14 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.78 — prośby o filmy
+
+- Domownik szuka tytułu w aplikacji. Gdy nie ma go w bibliotece, może kliknąć „Poproś”. Swoje prośby widzi na ekranie „Szukaj” i może je wycofać. Limit to 10 otwartych próśb na osobę. Działa w przeglądarce; w pozostałych aplikacjach po ich aktualizacji.
+- W panelu, na stronie Prośby o filmy, wybierasz „Dodam” albo „Odrzuć”. Prośba zamyka się sama, gdy film pojawi się w bibliotece. Tam też można prośby wyłączyć.
+- Pluginy Discord i Telegram piszą o nowej prośbie. Własny plugin: `OnTitleRequestedAsync`.
+- Prośby potrzebują klucza TMDB.
+- Kopia na drugim komputerze: inna partycja tego samego dysku też jest odrzucana.
+
 ## KINORA Server 0.6.77 — blokada zgadywania haseł i kopia na drugim komputerze
 
 - Po 5 błędnych hasłach do jednego konta (albo 20 do różnych) adres czeka 15 minut. Konto nie jest blokowane, a zalogowane urządzenia działają dalej. Wpis trafia do Dziennika oraz na Discord lub Telegram, jeśli plugin wysyła błędy serwera.

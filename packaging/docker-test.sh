@@ -25,7 +25,7 @@ docker exec $name test -s /var/lib/kinora/kinora.db
 # Konto, biblioteka i skanowanie prawdziwego pliku z folderu tylko do odczytu.
 docker rm -f $name >/dev/null
 docker volume create kinora-smoke >/dev/null
-docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v kinora-smoke:/var/lib/kinora -v "$media:/media/filmy:ro" --tmpfs /kopie:uid=1000,gid=1000 -e KINORA_BOOTSTRAP_KEY=smoke-test-key "$image" >/dev/null
+docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v kinora-smoke:/var/lib/kinora -v "$media:/media/filmy:ro" --tmpfs /kopie:uid=1000,gid=1000 --add-host tmdb.test:host-gateway -e KINORA_TMDB_URL=http://tmdb.test:18799 -e KINORA_BOOTSTRAP_KEY=smoke-test-key "$image" >/dev/null
 wait_up
 json(){ python3 -c "import json,sys;print(json.load(sys.stdin)$1)"; }
 post(){ curl -sS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer ${token:-}" -d "$2" "$url$1"; }
@@ -50,6 +50,8 @@ until_items(){ for _ in $(seq 80); do [ "$(items)" = "$1" ] && return; sleep 1; 
 mkdir "$media/Film Nowy (2022)"; cp "$media/Film Testowy (2020)/Film Testowy (2020).mp4" "$media/Film Nowy (2022)/Film Nowy (2022).mp4"
 post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 3
 rm -r "$media/Film Nowy (2022)"; post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 2
+python3 "$(dirname "$0")/docker-test-requests.py" $url tester smoke-test-password 18799 "$media"
+rm -r "$media/Film Proszony (2023)"; post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 2
 mkdir "$media.schowek"; mv "$media"/* "$media.schowek/"; post /api/v1/admin/library-watch '{"seconds":10}' >/dev/null; post "/api/v1/libraries/$id/scan" '{}' >/dev/null; sleep 25
 [ "$(items)" = 2 ] || { echo "Odłączony dysk skasował bibliotekę"; exit 1; }
 mv "$media.schowek"/* "$media/"; rmdir "$media.schowek"

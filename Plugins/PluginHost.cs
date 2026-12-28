@@ -19,7 +19,7 @@ sealed record PluginState(string Origin, string Stamp, PluginInfo? Info);
 /// Plugins live in folders under "plugins" in the data folder. They run inside the server with all its rights, so a new one stays off
 /// until the administrator turns it on.
 /// </summary>
-sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog catalog, IdentityActivityStore identity, EventLogStore events, ScanCoordinator scans, IHttpClientFactory clients, IServiceProvider services, ILogger<PluginHost> logger) : BackgroundService
+sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog catalog, IdentityActivityStore identity, EventLogStore events, ScanCoordinator scans, TitleRequests requests, IHttpClientFactory clients, IServiceProvider services, ILogger<PluginHost> logger) : BackgroundService
 {
     public const int MaxBytes = 50_000_000;
     const int MaxFiles = 3000;
@@ -411,7 +411,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         {
             Directory.CreateDirectory(_root);
             foreach (var left in Directory.GetDirectories(_root, ".new-*")) Remove(left);
-            events.Written += OnLog; identity.PlaybackChanged += OnPlayback; scans.Finished += OnScan; identity.CheckElsewhere = CheckPasswordAsync;
+            events.Written += OnLog; requests.Asked += OnRequest; identity.PlaybackChanged += OnPlayback; scans.Finished += OnScan; identity.CheckElsewhere = CheckPasswordAsync;
             _known = (await MediaAsync()).Select(x => x.Path).ToHashSet();
             await _gate.WaitAsync(stop);
             try
@@ -445,7 +445,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         catch (Exception e) { logger.LogError(e, "Pluginy nie działają"); await events.WriteAsync("error", "server", "Pluginy nie działają", e.Message); }
         finally
         {
-            events.Written -= OnLog; identity.PlaybackChanged -= OnPlayback; scans.Finished -= OnScan; identity.CheckElsewhere = null;
+            events.Written -= OnLog; requests.Asked -= OnRequest; identity.PlaybackChanged -= OnPlayback; scans.Finished -= OnScan; identity.CheckElsewhere = null;
             await Task.WhenAll(_running.Keys.ToList().Select(StopPluginAsync));
         }
     }
@@ -455,6 +455,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     {
         if (level == "error" && category != "plugins") Tell((p, stop) => p.OnErrorAsync(new(category, title, detail), stop));
     }
+
+    void OnRequest(TitleRequest x) => Tell((p, stop) => p.OnTitleRequestedAsync(x, stop));
 
     void OnPlayback(PlaybackChange x) => Background(async () =>
     {

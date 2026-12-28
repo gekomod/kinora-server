@@ -3,10 +3,11 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-[Plugin("Powiadomienia Telegram", "1.0", Author = "gekomod", Description = "Pisze w Telegramie o nowych filmach, oglądaniu i błędach serwera.")]
+[Plugin("Powiadomienia Telegram", "1.1", Author = "gekomod", Description = "Pisze w Telegramie o nowych filmach, prośbach, oglądaniu i błędach serwera.")]
 [Setting("token", "Token bota", Kind = SettingKind.Secret, Help = "Telegram: napisz do @BotFather, wyślij /newbot i skopiuj token.")]
 [Setting("chat", "ID czatu", Help = "Najpierw napisz coś do swojego bota. Swój numer poda Ci np. @userinfobot. Dla kanału wpisz @nazwa i dodaj bota jako administratora.")]
 [Setting("added", "Nowe filmy i odcinki", Kind = SettingKind.Switch, Default = "true")]
+[Setting("requests", "Ktoś prosi o film", Kind = SettingKind.Switch, Default = "true")]
 [Setting("playing", "Ktoś zaczął oglądać", Kind = SettingKind.Switch, Default = "false")]
 [Setting("errors", "Błędy serwera", Kind = SettingKind.Switch, Default = "true")]
 public class TelegramPlugin : KinoraPlugin
@@ -30,6 +31,9 @@ public class TelegramPlugin : KinoraPlugin
 
     public override Task OnPlaybackStartedAsync(Playback p, CancellationToken stop) =>
         Kinora.IsOn("playing") ? SendAsync($"{p.User} ogląda: {Name(p.Media)}", p.Device, p.Media.Poster, stop) : Task.CompletedTask;
+
+    public override Task OnTitleRequestedAsync(TitleRequest r, CancellationToken stop) =>
+        Kinora.IsOn("requests") ? SendAsync($"{r.User} prosi o {(r.Type == "series" ? "serial" : "film")}: {r.Title}{(r.Year is { } year ? $" ({year})" : "")}", r.Overview, r.Poster, stop) : Task.CompletedTask;
 
     public override Task OnErrorAsync(ServerError e, CancellationToken stop) =>
         Kinora.IsOn("errors") ? SendAsync("Błąd: " + e.Title, e.Detail, null, stop) : Task.CompletedTask;

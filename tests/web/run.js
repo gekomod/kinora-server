@@ -119,6 +119,23 @@ async function walk(browser, name, options) {
     assert.match(how, process.env.HLS_NATIVE ? /^wbudowany OK/ : /OK$|^brak HLS$/);
   }
 
+  // Prośba o film spoza biblioteki, potem jej wycofanie z listy własnych próśb.
+  mock.asks.length = 0;
+  await page.evaluate(() => tab('search'));
+  await page.fill('input.search', 'film');
+  await page.evaluate(() => document.querySelector('input.search').submit());
+  await page.waitForFunction(() => document.querySelector('[data-key=ask-m77] em') && document.querySelector('.grid [data-key=m0]'));
+  await fits('prośby');
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'prosby-' + name + '.png') });
+  await press('[data-key=ask-m77]');
+  await press('.dialog .primary');
+  await page.waitForFunction(() => /Czeka na zgodę/.test((document.querySelector('[data-key=ask-m77] em') || {}).textContent));
+  await page.evaluate(() => { const i = document.querySelector('input.search'); i.value = ''; i.submit(); });
+  await page.waitForFunction(() => /Twoje prośby/.test(document.querySelector('.asks').textContent) && !document.querySelector('.grid [data-key=m0]'));
+  await press('[data-key=ask-m77]');
+  await press('.dialog .primary');
+  await page.waitForFunction(() => !document.querySelector('.asks').textContent);
+
   for (const screen of ['library', 'favorites', 'search', 'settings']) {
     await page.evaluate((s) => tab(s), screen);
     await page.waitForSelector('main header');
