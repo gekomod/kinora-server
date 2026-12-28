@@ -143,6 +143,7 @@
         <label class="field">Nazwa profilu<input id="uDisplay" required maxlength="80"></label>
         <label class="field">Login<input id="uName" required minlength="3" maxlength="40" pattern="[a-zA-Z0-9._\-]+" title="Litery, cyfry, kropka, myślnik lub podkreślenie" autocomplete="off"></label>
         <label class="field">Hasło, min. 12 znaków<input id="uPass" type="password" required minlength="12" autocomplete="new-password"></label>
+        <label class="field owner-only">Ranga<select id="uRole"><option value="user">Domownik</option><option value="admin">Administrator</option></select></label>
         <button type="submit" class="pill main">Dodaj profil</button>
       </form>
       <div id="userCards" class="grid g190"></div>
@@ -253,7 +254,7 @@
     <section id="tasks" class="page" hidden><h1 class="big title">Zadania</h1><div id="taskList" class="stack"></div></section>
 
     <section id="plugins" class="page" hidden>
-      <div class="row between"><h1 class="big title">Pluginy</h1><button class="pill main" id="plAdd">Dodaj plugin</button></div>
+      <div class="row between"><h1 class="big title">Pluginy</h1><button class="pill main owner-only" id="plAdd">Dodaj plugin</button></div>
       <p class="muted">Pluginy dodają serwerowi nowe funkcje. Plugin działa z takimi samymi prawami jak serwer, więc dodawaj tylko te, którym ufasz.</p>
       <div id="plList" class="stack"></div>
       <details class="card pad fold"><summary>Jak napisać własny plugin</summary><p>Plugin to jeden plik C#. Serwer sam zbuduje z niego DLL, niczego nie instalujesz. Zapisz ten przykład jako Plugin.cs i dodaj go przyciskiem powyżej:</p><code class="code pre" id="plSample"></code><p>Możesz też wrzucić folder z plikami do <span id="plFolder"></span>. Pojawi się na tej liście.</p><p><a href="https://github.com/gekomod/kinora-server/blob/main/README-PLUGINS.md" target="_blank" rel="noopener">Pełny opis dla autorów</a></p></details>
@@ -347,9 +348,10 @@
   <label class="field">Nazwa profilu<input id="pwName" required maxlength="80" autocomplete="off"></label>
   <label class="field">Login<input id="pwLogin" required maxlength="64" autocomplete="off"></label>
   <label class="field">Nowe hasło, min. 12 znaków<input id="pwNew" type="password" minlength="12" autocomplete="new-password" placeholder="Zostaw puste, aby nie zmieniać"></label>
+  <label class="field" id="pwRank">Ranga<select id="pwRole"><option value="user">Domownik</option><option value="admin">Administrator</option></select></label>
   <p class="muted small">Zmiana hasła wyloguje to konto z pozostałych urządzeń.</p>
   <p id="pwMsg" class="err" role="alert"></p>
-  <div class="row"><button class="pill main" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
+  <div class="row"><button class="pill main" id="pwSend" type="submit">Zapisz</button><button class="pill" type="button" data-close>Anuluj</button></div>
 </form></dialog>
 <dialog id="remove" class="dialog small" aria-labelledby="rmTitle"><div class="dialog-body stack">
   <h2 class="big sub" id="rmTitle">Usuń</h2><div id="rmBody" class="stack"></div>

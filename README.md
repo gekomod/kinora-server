@@ -38,6 +38,13 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
+## KINORA Server 0.6.73 — ranga administratora
+
+- Użytkownicy → „Edytuj” → „Ranga”: właściciel serwera może dać komuś rangę administratora i ją odebrać. Ta osoba loguje się ponownie na stronie serwera i widzi panel.
+- Właściciel to konto z kreatora pierwszego uruchomienia. Inny administrator go nie zmieni, nie zablokuje, nie usunie ani nie wyloguje. To samo dotyczy pozostałych administratorów.
+- Tylko właściciel dodaje, włącza, aktualizuje i usuwa pluginy, pobiera, przywraca i usuwa kopie bazy oraz instaluje aktualizacje.
+- Administrator widzi wszystkie biblioteki. Po odebraniu rangi ustaw ograniczenia na nowo.
+
 ## KINORA Server 0.6.72 — edycja i usuwanie kont, mniej pamięci
 
 - Użytkownicy: nowe ikony „Edytuj” (nazwa, login, hasło) i „Usuń”. Usunięcie konta kasuje też jego historię i ulubione. Filmy zostają.

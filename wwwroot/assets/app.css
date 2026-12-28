@@ -214,5 +214,5 @@ main{flex:1 1 340px;min-width:0;padding:0 24px 32px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Docker: updates, mounts and shutdown belong to the host. */
-.in-container .host-only { display: none !important; }
+.in-container .host-only, .not-owner .owner-only { display: none !important; }
 .path{display:block;overflow-wrap:anywhere;margin-top:4px}
