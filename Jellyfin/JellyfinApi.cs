@@ -101,14 +101,14 @@ static class JellyfinApi
         app.MapPost("/QuickConnect/Initiate", (HttpContext ctx) =>
         {
             var header = Header(ctx);
-            var started = quick.Start(Field(header, "Device") ?? "nieznane urządzenie", Field(header, "Client") ?? "Aplikacja", Field(header, "Version") ?? "", ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+            var started = quick.Start(Field(header, "Device") ?? "nieznane urządzenie", Field(header, "Client") ?? "Aplikacja", Field(header, "Version") ?? "", ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", Field(header, "DeviceId"));
             return started == null ? Results.StatusCode(StatusCodes.Status429TooManyRequests) : Ok(Quick(started));
         });
         app.MapGet("/QuickConnect/Connect", (string? secret) => quick.BySecret(secret) is { } q ? Ok(Quick(q)) : Results.NotFound());
         app.MapPost("/Users/AuthenticateWithQuickConnect", async (QuickSecret r) =>
         {
             if (quick.Take(r.Secret) is not { UserId: { } owner } q) return Results.Unauthorized();
-            var token = await identity.IssueTokenAsync(owner, "user", $"{q.Address} · {q.App} ({q.Device})", 3650);
+            var token = await identity.IssueTokenAsync(owner, "user", $"{q.Address} · {q.App} ({q.Device})", 3650, q.DeviceId);
             if (await identity.AuthenticateAsync(token) is not { } user) return Results.Unauthorized(); // the account was turned off meanwhile
             await events.WriteAsync("information", "auth", "Logowanie z aplikacji kodem", $"Użytkownik: {user.Username}; adres: {q.Address}; {q.App} ({q.Device})");
             return Ok(new { User = await UserDto(user), AccessToken = token, ServerId = await ServerId() });
@@ -119,7 +119,7 @@ static class JellyfinApi
             var header = Header(ctx);
             var device = $"{Field(header, "Client") ?? "Aplikacja"} ({Field(header, "Device") ?? "nieznane urządzenie"})";
             // The panel stays out of reach: an app token never has the administrator role.
-            var result = await identity.LoginAsync(r.Username ?? "", r.Pw ?? "", ip + " · " + (device.Length > 120 ? device[..120] : device), "user", 3650);
+            var result = await identity.LoginAsync(r.Username ?? "", r.Pw ?? "", ip + " · " + (device.Length > 120 ? device[..120] : device), "user", 3650, Field(header, "DeviceId"));
             if (result.Token is null || result.User is null)
             {
                 await events.WriteAsync("warning", "auth", "Nieudana próba logowania", $"Użytkownik: {r.Username}; adres: {ip}; {device}");

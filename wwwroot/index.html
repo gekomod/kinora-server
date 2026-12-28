@@ -161,6 +161,7 @@
       <div id="userCards" class="grid g190"></div>
       <div class="row between"><h2 class="h" id="histTitle">Ostatnio oglądane</h2><button class="pill" id="histAll" hidden>Pokaż wszystkich</button></div>
       <div class="card scroll"><table class="t"><thead><tr><th scope="col">Tytuł</th><th scope="col">Użytkownik</th><th scope="col">Urządzenie</th><th scope="col">Kiedy</th><th scope="col">Obejrzano</th></tr></thead><tbody id="history"></tbody></table></div>
+      <div id="histPager" class="pager"></div>
     </section>
 
     <section id="devices" class="page" hidden>
@@ -171,8 +172,10 @@
         <button class="pill main" type="submit">Zaloguj urządzenie</button>
         <p class="muted small grow">W aplikacji Kinora wybierz „Zaloguj kodem” i przepisz tutaj 6 cyfr. Hasła nie trzeba wpisywać na telewizorze.</p>
       </form>
-      <h2 class="h">Zalogowane</h2>
-      <div class="card scroll"><table class="t"><thead><tr><th scope="col">Urządzenie</th><th scope="col">Adres IP</th><th scope="col">Użytkownik</th><th scope="col">Zalogowano</th><th scope="col">Dostęp</th></tr></thead><tbody id="logins"></tbody></table></div>
+      <h2 class="h" id="loginsTitle">Zalogowane</h2>
+      <p class="muted small">Nieużywane sesje znikają same: przeglądarka po dobie, aplikacja po 90 dniach.</p>
+      <div class="card scroll"><table class="t"><thead><tr><th scope="col">Urządzenie</th><th scope="col">Adres IP</th><th scope="col">Użytkownik</th><th scope="col">Zalogowano</th><th scope="col">Ostatnio aktywne</th><th scope="col">Dostęp</th></tr></thead><tbody id="logins"></tbody></table></div>
+      <div id="loginsPager" class="pager"></div>
       <h2 class="h">Odtwarzacze</h2>
       <div class="card scroll"><table class="t"><thead><tr><th scope="col">Urządzenie</th><th scope="col">Aplikacja</th><th scope="col">Użytkownik</th><th scope="col">Ostatnio</th><th scope="col">Sesje</th></tr></thead><tbody id="players"></tbody></table></div>
     </section>

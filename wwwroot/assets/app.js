@@ -76,10 +76,10 @@ function choices(sel, options, value, onPick) {
   host.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; value = b.dataset.v; draw(); $(`[data-v="${CSS.escape(value)}"]`, host)?.focus(); onPick?.(value); });
   draw(); return api;
 }
-function pager(sel, page, total, go) {
+function pager(sel, page, total, go, top) {
   const h = $(sel); if (total <= 1) { h.innerHTML = ''; return; }
   h.innerHTML = `<button class="pill" ${page <= 1 ? 'disabled' : ''}>Poprzednia</button><span>${num(page)} z ${num(total)}</span><button class="pill" ${page >= total ? 'disabled' : ''}>Następna</button>`;
-  const [p, n] = h.querySelectorAll('button'); const move = to => { go(to); scrollTo({ top: 0 }); };
+  const [p, n] = h.querySelectorAll('button'); const move = to => { go(to); if (top) $(top).scrollIntoView({ block: 'start' }); else scrollTo({ top: 0 }); };
   p.onclick = () => move(page - 1); n.onclick = () => move(page + 1);
 }
 
@@ -162,12 +162,15 @@ $('#quick').innerHTML = QUICK.map(([l, i]) => `<button>${icon(ICON[i], 26)}<span
 $('#quick').querySelectorAll('button').forEach((b, i) => { b.onclick = () => QUICK[i][2](b); });
 const percent = s => s.durationSeconds > 0 ? Math.min(100, Math.round(s.positionSeconds / s.durationSeconds * 100)) : 0;
 const mode = s => ({ direct: 'Oryginał', directplay: 'Oryginał', 'direct play': 'Oryginał', transcode: 'Transkodowanie' }[String(s.transcodeMode || '').toLowerCase()] || s.transcodeMode || 'Oryginał');
+const clock = sec => { const m = Math.floor(Math.max(0, sec || 0) / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+/* 0:24 z 1:50 h · 22% */
+const progress = s => s.durationSeconds > 0 ? `${clock(Math.min(s.positionSeconds, s.durationSeconds))} z ${clock(s.durationSeconds)} h · ${percent(s)}%` : `${clock(s.positionSeconds)} h`;
 const setHtml = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
 function drawHero() {
   const s = live.length ? live[heroIndex % live.length] : null;
   const title = s ? s.title : 'Cisza na sali';
   const body = s
-    ? `<span class="tag">TERAZ ODTWARZANE</span><h1 class="big ${title.length > 18 ? 'long' : ''}">${esc(title)}</h1><p>${esc(s.username)} · ${esc(s.deviceName)} · obejrzano ${percent(s)}%</p><div class="chips">${[s.videoCodec, mode(s), s.audioCodec].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="row"><button class="pill main" data-act="stop" data-id="${esc(s.id)}">■ Zakończ sesję</button><button class="pill" data-act="details" data-id="${s.mediaId}">Szczegóły</button>${live.length > 1 ? '<button class="pill" data-act="next" aria-label="Następna sesja">›</button>' : ''}</div>`
+    ? `<span class="tag">TERAZ ODTWARZANE</span><h1 class="big ${title.length > 18 ? 'long' : ''}">${esc(title)}</h1><p>${esc(s.username)} · ${esc(s.deviceName)} · ${progress(s)}</p><div class="chips">${[s.videoCodec, mode(s), s.audioCodec].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="row"><button class="pill main" data-act="stop" data-id="${esc(s.id)}">■ Zakończ sesję</button><button class="pill" data-act="details" data-id="${s.mediaId}">Szczegóły</button>${live.length > 1 ? '<button class="pill" data-act="next" aria-label="Następna sesja">›</button>' : ''}</div>`
     : `<h1 class="big">${title}</h1><p>Nikt teraz niczego nie ogląda.</p><div class="row"><a class="pill main" href="#media">Przeglądaj multimedia</a><a class="pill" href="#users">Historia oglądania</a></div>`;
   setHtml($('#hero'), `<img src="${esc(s?.backdrop || '/assets/panel-hero.jpg')}" alt="" class="${s?.backdrop ? 'wide' : ''}"><div class="shade"></div><svg class="wave" width="100%" height="130" viewBox="0 0 1200 130" preserveAspectRatio="none" aria-hidden="true"><path d="M0 45C220 140 520 120 760 95S1080 60 1200 15" fill="none" stroke="var(--a)" stroke-width="14" opacity=".25"/><path d="M0 45C220 140 520 120 760 95S1080 60 1200 15" fill="none" stroke="var(--l)" stroke-width="2.5"/></svg><div class="hero-body">${body}</div>`);
 }
@@ -184,7 +187,7 @@ LOAD.dash = async () => {
   $('#fName').textContent = `${st.name} · ${st.version}`; $('#fMedia').textContent = items(st.mediaItems); $('#fUp').textContent = duration(met.uptimeSeconds);
   const d = realDisks(met.disks), total = d.reduce((a, x) => a + x.totalBytes, 0), used = d.reduce((a, x) => a + x.usedBytes, 0); $('#fDisk').textContent = `${bytes(used)} z ${bytes(total)}`;
   live = act.sessions || []; drawHero(); setHtml($('#dashScans'), scanCards(sc.scans || []));
-  setHtml($('#sessions'), live.map(s => `<div class="session">${s.backdrop || s.poster ? `<img src="${esc(s.backdrop || s.poster)}" alt="">` : ''}<div><strong>${esc(s.title)}</strong><span class="small">${esc(s.username)} · ${esc(s.deviceName)} · ${s.state === 'paused' ? 'Pauza' : esc(mode(s))}</span><div class="bar" role="img" aria-label="Obejrzano ${percent(s)} procent"><i style="width:${percent(s)}%"></i></div></div></div>`).join('') || '<p class="card empty">Nikt teraz niczego nie ogląda.</p>');
+  setHtml($('#sessions'), live.map(s => `<div class="session">${s.backdrop || s.poster ? `<img src="${esc(s.backdrop || s.poster)}" alt="">` : ''}<div><strong>${esc(s.title)}</strong><span class="small">${esc(s.username)} · ${esc(s.deviceName)} · ${s.state === 'paused' ? 'Pauza' : esc(mode(s))}</span><div class="bar" role="img" aria-label="Obejrzano ${percent(s)} procent"><i style="width:${percent(s)}%"></i></div><span class="small time">${progress(s)}</span></div></div>`).join('') || '<p class="card empty">Nikt teraz niczego nie ogląda.</p>');
   const seen = new Set(), list = (rec.items || []).filter(m => { const k = m.mediaType === 'movie' ? 'm' + m.id : 's' + m.title; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 14);
   setHtml($('#recent'), list.map(m => posterCard(m, false)).join('') || '<p class="card empty">Dodaj bibliotekę i uruchom skanowanie, a nowe tytuły pojawią się tutaj.</p>');
 };
@@ -237,7 +240,7 @@ $('#pxSeen').onclick = e => { const b = e.target.closest('[data-trust]'); if (b)
 $('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/test'), 'Połączenie z TMDB działa.');
 
 /* ---------- users ---------- */
-const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null;
+const FACE = ['#2a8c86', '#2f80ed', '#b86b77', '#8a5a0a']; let histUser = null, histPage = 1, histSeq = 0;
 const TOOLS = { hist: 'M12 4a8 8 0 1 1-7.4 5M4 4v5h5M12 8v4l3 2', edit: ICON.fix, remove: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5', access: 'M4 5h16v14H4zM10 9l5 3-5 3z', block: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z', open: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z' };
 const tool = (act, x, label, look = act) => `<button class="tool" data-act="${act}" data-id="${x.id}" data-name="${esc(x.displayName)}" data-login="${esc(x.username)}" data-role="${x.role}" data-watched="${x.watchCount}" data-on="${x.enabled ? '' : '1'}" data-tip="${label}" aria-label="${label}: ${esc(x.displayName)}">${icon(TOOLS[look])}</button>`;
 LOAD.users = async () => {
@@ -245,7 +248,9 @@ LOAD.users = async () => {
   $('#userCards').innerHTML = u.users.map((x, i) => `<div class="card user"><div class="face" style="background:${FACE[i % 4]}" aria-hidden="true">${esc((x.displayName || x.username).charAt(0).toUpperCase())}</div><h3>${esc(x.displayName)}</h3><div class="muted small">${x.owner ? 'Właściciel' : x.role === 'admin' ? 'Administrator' : 'Domownik'} · ${x.activeSessions ? 'ogląda teraz' : esc(when(x.lastLoginUtc))}</div><strong class="${x.enabled ? 'accent' : 'warn'}">${x.enabled ? 'Aktywny' : 'Zablokowany'}</strong>${x.passwordPending ? '<div class="muted small">Hasło ze starego serwera, czeka na pierwsze logowanie</div>' : ''}<div class="tools">${tool('hist', x, 'Historia')}${canManage(x) ? tool('edit', x, 'Edytuj') : ''}${x.role === 'admin' ? '' : tool('access', x, 'Biblioteki')}${x.id === me.userId || !canManage(x) ? '' : tool('toggle', x, x.enabled ? 'Zablokuj' : 'Odblokuj', x.enabled ? 'block' : 'open')}${x.id === me.userId || !canManage(x) ? '' : tool('remove', x, 'Usuń')}</div></div>`).join('');
 };
 async function loadHistory() {
-  const h = await api('/admin/activity/history?limit=100' + (histUser ? '&userId=' + histUser.id : ''));
+  const seq = ++histSeq, h = await api(`/admin/activity/history?limit=15&page=${histPage}` + (histUser ? '&userId=' + histUser.id : ''));
+  if (seq !== histSeq) return; // a later click already asked for something else
+  histPage = h.page; pager('#histPager', h.page, h.totalPages, p => { histPage = p; run(null, loadHistory); }, '#histTitle');
   $('#histTitle').textContent = histUser ? 'Oglądane: ' + histUser.name : 'Ostatnio oglądane'; $('#histAll').hidden = !histUser;
   $('#history').innerHTML = h.items.map(x => `<tr><th scope="row">${esc(x.title)}${x.year ? ` (${x.year})` : ''}</th><td>${esc(x.username)}</td><td>${esc(x.deviceName)}</td><td>${esc(when(x.endedUtc))}</td><td>${x.completed ? 'Do końca' : x.durationSeconds ? Math.min(100, Math.round(x.watchedSeconds / x.durationSeconds * 100)) + '%' : Math.round(x.watchedSeconds / 60) + ' min'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Historia jest pusta. Wypełnią ją aplikacje, które zgłaszają odtwarzanie.</td></tr>';
 }
@@ -275,26 +280,29 @@ $('#pwForm').onsubmit = async e => {
 };
 actions('#userCards', {
   edit: d => { editing = d.id; editRole = $('#pwRole').value = d.role; $('#pwRank').hidden = !me.owner || +d.id === me.userId; rankReady(); $('#pwName').value = d.name; $('#pwLogin').value = d.login; $('#pwNew').value = $('#pwMsg').textContent = ''; $('#password').showModal(); },
-  remove: async (d, b) => { if (!await ask(`Usunąć konto „${d.name}” na stałe? Zniknie jego historia (${num(+d.watched)}), ulubione i miejsca, w których przerwano. Filmy zostaną.`, 'Usuń konto')) return; if (histUser?.id === d.id) histUser = null; await run(b, () => del('/admin/users/' + d.id), `Usunięto konto ${d.name}.`); load(true); },
+  remove: async (d, b) => { if (!await ask(`Usunąć konto „${d.name}” na stałe? Zniknie jego historia (${num(+d.watched)}), ulubione i miejsca, w których przerwano. Filmy zostaną.`, 'Usuń konto')) return; if (histUser?.id === d.id) histUser = null, histPage = 1; await run(b, () => del('/admin/users/' + d.id), `Usunięto konto ${d.name}.`); load(true); },
   access: openAccess,
-  hist: d => { histUser = { id: d.id, name: d.name }; run(null, loadHistory); $('#histTitle').scrollIntoView({ block: 'center' }); },
+  hist: d => { histUser = { id: d.id, name: d.name }; histPage = 1; run(null, loadHistory); $('#histTitle').scrollIntoView({ block: 'center' }); },
   toggle: async (d, b) => { await run(b, () => api(`/admin/users/${d.id}/enabled`, { method: 'PUT', body: { enabled: !!d.on } }), d.on ? 'Konto odblokowane.' : 'Konto zablokowane.'); load(true); }
 });
-$('#histAll').onclick = () => { histUser = null; run(null, loadHistory); };
+$('#histAll').onclick = () => { histUser = null; histPage = 1; run(null, loadHistory); };
 $('#userForm').onsubmit = async e => { e.preventDefault(); const name = $('#uDisplay').value.trim(), role = me.owner ? $('#uRole').value : 'user'; if (role === 'admin' && !await ask(`Dodać ${name} jako administratora? ${RANK}`, 'Dodaj administratora')) return; if (await run(e.submitter, () => post('/admin/users', { username: $('#uName').value.trim(), displayName: name, password: $('#uPass').value, role }), `Dodano profil ${name}.`)) { e.target.reset(); load(true); } };
 
 /* ---------- devices ---------- */
 function agent(label) {
-  const [ip, ua = ''] = label.split(' · '); if (!ua) return [ip, 'Nieznana aplikacja'];
+  const [ip, ua = ''] = label.split(' · '); if (!ua) return [ip, 'Nieznana aplikacja']; if (!ua.startsWith('Mozilla/')) return [ip, ua];
   const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ua.split(/[ (]/)[0];
   const os = /Tizen/.test(ua) ? 'Samsung TV' : /Web0S|webOS/i.test(ua) ? 'LG TV' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
   return [ip, os ? `${br} · ${os}` : br];
 }
+const LOGINS = 15; let loginPage = 1;
 LOAD.devices = async () => {
   const [d, u] = await Promise.all([api('/admin/devices'), api('/admin/users')]);
   if (document.activeElement !== $('#quickUser')) { const old = $('#quickUser').value || String(me.userId); $('#quickUser').innerHTML = u.users.filter(x => x.enabled && canManage(x)).map(x => `<option value="${x.id}">${esc(x.displayName)}</option>`).join(''); $('#quickUser').value = old; }
   const locked = new Set(u.users.filter(x => !canManage(x)).map(x => x.username));
-  $('#logins').innerHTML = d.logins.map(x => { const [ip, app] = agent(x.label); return `<tr><th scope="row">${esc(app)}</th><td>${esc(ip)}</td><td>${esc(x.displayName)}</td><td>${esc(when(x.createdUtc))}</td><td>${x.current ? '<span class="accent">To urządzenie</span>' : locked.has(x.username) ? '' : `<button class="pill" data-act="out" data-id="${x.id}">Wyloguj</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Nikt nie jest zalogowany.</td></tr>';
+  const pages = Math.max(1, Math.ceil(d.logins.length / LOGINS)); loginPage = Math.min(loginPage, pages);
+  $('#logins').innerHTML = d.logins.slice((loginPage - 1) * LOGINS, loginPage * LOGINS).map(x => { const [ip, app] = agent(x.label); return `<tr><th scope="row">${esc(app)}</th><td>${esc(ip)}</td><td>${esc(x.displayName)}</td><td>${esc(when(x.createdUtc))}</td><td>${x.lastUsedUtc && Date.now() - date(x.lastUsedUtc) < 6e5 ? '<span class="accent">teraz</span>' : x.lastUsedUtc ? esc(when(x.lastUsedUtc)) : '<span class="muted">brak danych</span>'}</td><td>${x.current ? '<span class="accent">To urządzenie</span>' : locked.has(x.username) ? '' : `<button class="pill" data-act="out" data-id="${x.id}">Wyloguj</button>`}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Nikt nie jest zalogowany.</td></tr>';
+  $('#loginsTitle').textContent = `Zalogowane (${num(d.logins.length)})`; pager('#loginsPager', loginPage, pages, p => { loginPage = p; load(); }, '#loginsTitle');
   $('#players').innerHTML = d.players.map(x => `<tr><th scope="row">${esc(x.deviceName)}</th><td>${esc([x.clientName || x.platform, x.appVersion].filter(Boolean).join(' '))}</td><td>${esc(x.user)}</td><td>${esc(when(x.lastSeenUtc))}</td><td>${num(x.sessions)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Żadna aplikacja nie zgłosiła jeszcze odtwarzania.</td></tr>';
 };
 $('#quickForm').onsubmit = async e => {

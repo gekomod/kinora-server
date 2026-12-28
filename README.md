@@ -49,6 +49,14 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.76 — porządek w sesjach i historii
+
+- Urządzenia → Zalogowane: widać, kiedy sesji ostatnio użyto. Nieużywane znikają same: przeglądarka po dobie, aplikacja po 90 dniach. Klucze API zostają.
+- Przy aplikacji widać nazwę urządzenia, np. „Kinora (Samsung TV)”.
+- Ponowne logowanie z tego samego urządzenia zastępuje poprzednią sesję, zamiast dodawać następną.
+- Użytkownicy → Ostatnio oglądane: podział na strony.
+- Pulpit → Teraz oglądają: czas i procent, np. „0:24 z 1:50 h · 22%”.
+
 ## KINORA Server 0.6.75 — ranga administratora
 
 - Użytkownicy → „Edytuj” → „Ranga”: właściciel serwera może dać komuś rangę administratora i ją odebrać. Ta osoba loguje się ponownie na stronie serwera i widzi panel.
