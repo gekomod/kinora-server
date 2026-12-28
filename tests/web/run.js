@@ -119,6 +119,22 @@ async function walk(browser, name, options) {
     assert.match(how, process.env.HLS_NATIVE ? /^wbudowany OK/ : /OK$|^brak HLS$/);
   }
 
+  // Czołówka: przycisk jest tylko w jej trakcie i przenosi na jej koniec. Odcinek bez czołówki go nie ma.
+  mock.trouble.intro = true;
+  await page.evaluate(() => open('player', { id: 'e1', fromStart: true }));
+  await page.waitForSelector('.skip:not(.hidden)');
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => { const a = document.querySelector('.skip').getBoundingClientRect(), b = document.querySelector('.osd .bar').getBoundingClientRect(); return a.left >= 0 && a.right <= innerWidth && a.bottom <= b.top; }), 'przycisk czołówki nie zasłania paska');
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'czolowka-' + name + '.png') });
+  await press('.skip');
+  await page.waitForFunction(() => { const v = document.querySelector('video'); return v.currentTime >= 20 && !v.paused && document.querySelector('.skip').classList.contains('hidden'); });
+  await page.goBack();
+  await page.evaluate(() => open('player', { id: 'e2', fromStart: true }));
+  await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 2; });
+  assert.ok(await page.evaluate(() => document.querySelector('.skip').classList.contains('hidden')));
+  await page.goBack();
+  mock.trouble.intro = false;
+
   // Prośba o film spoza biblioteki, potem jej wycofanie z listy własnych próśb.
   mock.asks.length = 0;
   await page.evaluate(() => tab('search'));

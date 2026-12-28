@@ -19,7 +19,7 @@ sealed record PluginState(string Origin, string Stamp, PluginInfo? Info);
 /// Plugins live in folders under "plugins" in the data folder. They run inside the server with all its rights, so a new one stays off
 /// until the administrator turns it on.
 /// </summary>
-sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog catalog, IdentityActivityStore identity, EventLogStore events, ScanCoordinator scans, TitleRequests requests, IHttpClientFactory clients, IServiceProvider services, ILogger<PluginHost> logger) : BackgroundService
+sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog catalog, IdentityActivityStore identity, EventLogStore events, ScanCoordinator scans, TitleRequests requests, IntroStore intros, IHttpClientFactory clients, IServiceProvider services, ILogger<PluginHost> logger) : BackgroundService
 {
     public const int MaxBytes = 50_000_000;
     const int MaxFiles = 3000;
@@ -502,6 +502,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         }
     }
 
+    async Task<int> LiveAsync() => (await identity.LiveSessionsAsync()).Count;
     Task<List<UserInfo>> UsersAsync() => identity.AccountsAsync();
 
     public async Task<object> PageAsync(string id, PageRequest request, CancellationToken cancel)
@@ -530,6 +531,17 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     async Task<HashSet<long>> WatchedAsync(string? user) => await catalog.WatchedAsync(user) ?? throw new PluginException($"Nie ma konta „{user}”.");
     Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => services.GetRequiredService<TmdbMetadata>().AskAsync(path, stop);
 
+    /// <summary>Null when nothing was found or the plugin that found it does not work now.</summary>
+    public async Task<(long Start, long End)?> IntroAsync(long mediaId, long size) => await intros.GetAsync(mediaId, size) is { } x && _running.ContainsKey(x.Plugin) ? (x.Start, x.End) : null;
+
+    async Task<MediaRow> RowAsync(long mediaId) => (await catalog.GetAsync()).ById.GetValueOrDefault(Ids.Media(mediaId))?.Row ?? throw new PluginException($"Nie ma filmu o numerze {mediaId}.");
+
+    async Task SetIntroAsync(string id, long mediaId, TimeSpan? start, TimeSpan? end)
+    {
+        if (start is { } s && end is { } e && (s < TimeSpan.Zero || e <= s)) throw new ArgumentException("Koniec czołówki musi być po jej początku.");
+        await intros.SetAsync(id, mediaId, (await RowAsync(mediaId)).Size, start, end);
+    }
+
     async Task<List<MediaItem>> MediaAsync()
     {
         var snapshot = await catalog.GetAsync();
@@ -552,6 +564,9 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public async Task<IReadOnlyList<UserInfo>> GetUsersAsync() => await host.UsersAsync();
         public Task<bool> AddUserAsync(string login, string name, IReadOnlyCollection<string>? libraries) => host.AddUserAsync(id, login, name, libraries);
         public Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source) => host.AddWatchedAsync(login, watched, source);
+        public async Task<bool> IsAnyoneWatchingAsync() => (await host.LiveAsync()) > 0;
+        public async Task<short[]> ReadAudioAsync(long mediaId, TimeSpan from, TimeSpan length, int samplesPerSecond, CancellationToken stop) => await PluginAudio.ReadAsync((await host.RowAsync(mediaId)).Path, from, length, samplesPerSecond, stop);
+        public Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end) => host.SetIntroAsync(id, mediaId, start, end);
         public Task LogAsync(string title, string? detail, bool warning) => host.LogAsync(warning ? "warning" : "information", "plugins", title, $"{info.Name}{(detail == null ? "" : ": " + detail)}");
         public override string ToString() => id;
     }

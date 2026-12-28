@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Kinora.Plugins;
+using Microsoft.Data.Sqlite;
+
+namespace KINORA.Server;
+
+/// <summary>Where the intro of an episode is, as a plugin found it. The apps get it only while that plugin works.</summary>
+sealed class IntroStore(string connectionString)
+{
+    async Task<SqliteConnection> ConnectAsync()
+    {
+        var c = new SqliteConnection(connectionString);
+        await c.OpenAsync();
+        await using var x = c.CreateCommand();
+        x.CommandText = "CREATE TABLE IF NOT EXISTS media_intros(media_id INTEGER PRIMARY KEY,plugin TEXT NOT NULL,size_bytes INTEGER NOT NULL,start_ticks INTEGER NOT NULL,end_ticks INTEGER NOT NULL)";
+        await x.ExecuteNonQueryAsync();
+        return c;
+    }
+
+    public async Task SetAsync(string plugin, long mediaId, long size, TimeSpan? start, TimeSpan? end)
+    {
+        await using var c = await ConnectAsync();
+        await using var x = c.CreateCommand();
+        x.CommandText = start is null || end is null ? "DELETE FROM media_intros WHERE media_id=$i AND plugin=$p" : "INSERT OR REPLACE INTO media_intros(media_id,plugin,size_bytes,start_ticks,end_ticks)VALUES($i,$p,$z,$s,$e)";
+        foreach (var (name, value) in new (string, object)[] { ("$i", mediaId), ("$p", plugin), ("$z", size), ("$s", start?.Ticks ?? 0), ("$e", end?.Ticks ?? 0) }) x.Parameters.AddWithValue(name, value);
+        await x.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>A replaced file has another size, so the old times are not used for it.</summary>
+    public async Task<(string Plugin, long Start, long End)?> GetAsync(long mediaId, long size)
+    {
+        await using var c = await ConnectAsync();
+        await using var x = c.CreateCommand();
+        x.CommandText = "SELECT plugin,start_ticks,end_ticks FROM media_intros WHERE media_id=$i AND size_bytes=$z";
+        x.Parameters.AddWithValue("$i", mediaId); x.Parameters.AddWithValue("$z", size);
+        await using var r = await x.ExecuteReaderAsync();
+        return await r.ReadAsync() ? (r.GetString(0), r.GetInt64(1), r.GetInt64(2)) : null;
+    }
+}
+
+/// <summary>Reads the sound of a file for plugins: one file at a time in the whole server, slowly and with low priority, because the films may lie on another computer.</summary>
+static class PluginAudio
+{
+    static readonly SemaphoreSlim One = new(1, 1);
+
+    public static async Task<short[]> ReadAsync(string path, TimeSpan from, TimeSpan length, int rate, CancellationToken stop)
+    {
+        if (rate is < 4000 or > 48000 || from < TimeSpan.Zero || length <= TimeSpan.Zero || length > TimeSpan.FromMinutes(30)) throw new ArgumentException("Dozwolone jest od 4000 do 48000 próbek na sekundę i najwyżej 30 minut dźwięku.");
+        await One.WaitAsync(stop);
+        try
+        {
+            if (!File.Exists(path)) throw new FileNotFoundException("Plik jest teraz niedostępny.", path);
+            var start = new ProcessStartInfo { FileName = Environment.GetEnvironmentVariable("KINORA_FFMPEG_PATH") ?? "ffmpeg", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            static string Seconds(TimeSpan t) => t.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            foreach (var a in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", "-readrate", "20", "-ss", Seconds(from), "-t", Seconds(length), "-i", path,
+                "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", rate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "pipe:1"]) start.ArgumentList.Add(a);
+            using var process = Process.Start(start) ?? throw new PluginException("Nie udało się uruchomić FFmpeg.");
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            limit.CancelAfter(TimeSpan.FromMinutes(10));
+            try
+            {
+                try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* already finished */ }
+                var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+                using var sound = new MemoryStream();
+                await process.StandardOutput.BaseStream.CopyToAsync(sound, limit.Token);
+                await process.WaitForExitAsync(limit.Token);
+                if (process.ExitCode != 0) throw new PluginException("FFmpeg nie odczytał dźwięku: " + (await errors).Trim());
+                return MemoryMarshal.Cast<byte, short>(sound.GetBuffer().AsSpan(0, (int)sound.Length & ~1)).ToArray();
+            }
+            catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new PluginException("Czytanie dźwięku trwało zbyt długo."); }
+            finally { try { if (!process.HasExited) process.Kill(true); } catch { /* already finished */ } }
+        }
+        finally { One.Release(); }
+    }
+}
