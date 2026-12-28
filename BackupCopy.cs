@@ -79,12 +79,23 @@ sealed class BackupCopy(Database db, EventLogStore events, string dataDirectory)
         {
             var (device, mount) = Device(folder);
             if (AppInfo.InContainer && mount == "/") return "Ten folder nie jest podłączony do kontenera. Dodaj go w „volumes” w docker-compose.yml.";
-            if (device == Device(data).Device) return "Ten folder leży na tym samym dysku co baza. Sprawdź, czy folder z drugiego komputera jest podłączony, i uruchom kontener ponownie.";
+            if (Disk(device) == Disk(Device(data).Device)) return "Ten folder leży na tym samym dysku co baza. Sprawdź, czy folder z drugiego komputera jest podłączony, i uruchom kontener ponownie.";
         }
         var probe = Path.Combine(folder, ".kinora-" + Guid.NewGuid().ToString("N"));
         File.WriteAllText(probe, "");
         File.Delete(probe);
         return null;
+    }
+
+    /// <summary>Partitions of one disk fail together, so a partition counts as its disk. A network folder has no block device and stays as it is.</summary>
+    static string Disk(string device)
+    {
+        try
+        {
+            var block = "/sys/dev/block/" + device;
+            return File.Exists(block + "/partition") && Path.GetDirectoryName(new DirectoryInfo(block).ResolveLinkTarget(true)?.FullName) is { } disk ? File.ReadAllText(Path.Combine(disk, "dev")).Trim() : device;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return device; }
     }
 
     /// <summary>Without this check an unmounted network folder would quietly put the copies on the disk they should protect against.</summary>

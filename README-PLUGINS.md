@@ -40,6 +40,7 @@ Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), 
 | `StopAsync` | wyłączenie; ma 5 sekund |
 | `OnMediaAddedAsync` | po skanowaniu, lista nowych filmów i odcinków. Plik przeniesiony lub o zmienionej nazwie też jest nowy |
 | `OnPlaybackStartedAsync`, `OnPlaybackStoppedAsync` | gdy aplikacja zgłosi początek i koniec. Nagle wyłączony telewizor może nie zgłosić końca |
+| `OnTitleRequestedAsync` | domownik poprosił w aplikacji o film lub serial. Od 0.6.78 |
 | `OnErrorAsync` | błąd serwera w Dzienniku |
 | `CheckPasswordAsync` | pierwsze logowanie na konto dodane przez ten plugin; ma 15 sekund i może działać równolegle z innymi. Od 0.6.68 |
 | `PageAsync` | nieobowiązkowa strona pluginu w panelu, opis niżej. Od 0.6.69 |

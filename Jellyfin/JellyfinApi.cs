@@ -29,7 +29,7 @@ static class JellyfinApi
     static IResult List(IReadOnlyCollection<object> items, int? total = null, int start = 0) => Ok(new { Items = items, TotalRecordCount = total ?? items.Count, StartIndex = start });
 
     /// <summary>Paths of this API; the server's own panel and /api are left out, so other web pages cannot reach them.</summary>
-    static bool IsOurs(PathString path) => new[] { "/System", "/Users", "/UserViews", "/UserItems", "/UserFavoriteItems", "/UserPlayedItems", "/UserImage", "/Items", "/Shows", "/Videos", "/Sessions", "/QuickConnect", "/LiveTv", "/LiveStreams" }
+    static bool IsOurs(PathString path) => new[] { "/System", "/Users", "/UserViews", "/UserItems", "/UserFavoriteItems", "/UserPlayedItems", "/UserImage", "/Items", "/Shows", "/Videos", "/Sessions", "/QuickConnect", "/Kinora", "/LiveTv", "/LiveStreams" }
         .Any(p => path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
 
     static string? Field(string header, string name)
@@ -131,6 +131,32 @@ static class JellyfinApi
             return Ok(new { User = await UserDto(result.User), AccessToken = result.Token, ServerId = await ServerId() });
         });
 
+        // A picture from TMDB, kept on the disk. The caller checks the name.
+        async Task<IResult> Picture(string name, int size, CancellationToken cancel)
+        {
+            var file = Path.Combine(images, $"w{size}-{name}");
+            if (!File.Exists(file))
+            {
+                await downloads.WaitAsync(cancel);
+                try
+                {
+                    if (!File.Exists(file))
+                    {
+                        Directory.CreateDirectory(images);
+                        using var client = http.CreateClient();
+                        client.Timeout = TimeSpan.FromSeconds(20);
+                        var data = await client.GetByteArrayAsync($"https://image.tmdb.org/t/p/w{size}/{name}", cancel);
+                        var part = file + "." + Guid.NewGuid().ToString("N") + ".part";
+                        await File.WriteAllBytesAsync(part, data, cancel);
+                        File.Move(part, file, true);
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { return Results.StatusCode(StatusCodes.Status502BadGateway); }
+                finally { downloads.Release(); }
+            }
+            return new CachedFile(file, Path.GetExtension(name) switch { ".png" => "image/png", ".webp" => "image/webp", ".svg" => "image/svg+xml", _ => "image/jpeg" });
+        }
+
         app.MapMethods("/Items/{id}/Images/{kind}", ["GET", "HEAD"], async (string id, string kind, int? maxWidth, int? fillWidth, int? width, CancellationToken cancel) =>
         {
             var all = await catalog.GetAsync();
@@ -144,28 +170,7 @@ static class JellyfinApi
             if (!m.Success) return Results.NotFound();
             var wanted = maxWidth ?? fillWidth ?? width ?? 500;
             int[] sizes = logo ? [185, 300, 500] : backdrop || entry_is_wide(all, id) ? [300, 780, 1280] : [185, 342, 500, 780];
-            var size = sizes.FirstOrDefault(s => s >= wanted, sizes[^1]);
-            var file = Path.Combine(images, $"w{size}-{m.Groups[1].Value}");
-            if (!File.Exists(file))
-            {
-                await downloads.WaitAsync(cancel);
-                try
-                {
-                    if (!File.Exists(file))
-                    {
-                        Directory.CreateDirectory(images);
-                        using var client = http.CreateClient();
-                        client.Timeout = TimeSpan.FromSeconds(20);
-                        var data = await client.GetByteArrayAsync($"https://image.tmdb.org/t/p/w{size}/{m.Groups[1].Value}", cancel);
-                        var part = file + "." + Guid.NewGuid().ToString("N") + ".part";
-                        await File.WriteAllBytesAsync(part, data, cancel);
-                        File.Move(part, file, true);
-                    }
-                }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { return Results.StatusCode(StatusCodes.Status502BadGateway); }
-                finally { downloads.Release(); }
-            }
-            return new CachedFile(file, m.Groups[2].Value switch { "png" => "image/png", "webp" => "image/webp", "svg" => "image/svg+xml", _ => "image/jpeg" });
+            return await Picture(m.Groups[1].Value, sizes.FirstOrDefault(s => s >= wanted, sizes[^1]), cancel);
 
             static bool entry_is_wide(Snapshot s, string id) => s.Library(id) != null || (s.ById.TryGetValue(id, out var e) && e.Type == "Episode");
         });
@@ -195,6 +200,14 @@ static class JellyfinApi
 
         // Somebody signed in on a phone or a computer lets another device in, always to their own account.
         api.MapPost("/QuickConnect/Authorize", (HttpContext c, string? code) => { if (quick.ByCode(code) is not { } q) return Results.NotFound(); q.UserId = User(c).UserId; return Ok(true); });
+
+        // Titles the household asks for. Not a part of Jellyfin, so an app must cope with a server that does not have it.
+        var requests = app.Services.GetRequiredService<TitleRequests>();
+        api.MapGet("/Kinora/Requests", async (HttpContext c) => { return Ok(await requests.MineAsync(User(c).UserId, await Visible(c))); });
+        api.MapGet("/Kinora/Requests/Search", async (HttpContext c, string? searchTerm, CancellationToken cancel) => { return Ok(await requests.SearchAsync(User(c).UserId, searchTerm ?? "", cancel)); });
+        api.MapPost("/Kinora/Requests", async (HttpContext c, AskBody body, CancellationToken cancel) => await requests.AskAsync(User(c), body, cancel) is { } error ? Results.Json(new { Error = error }, Json, statusCode: StatusCodes.Status409Conflict) : Ok(new { Status = "new" }));
+        api.MapDelete("/Kinora/Requests/{request:long}", async (HttpContext c, long request) => await requests.WithdrawAsync(User(c).UserId, request) ? Results.NoContent() : Results.NotFound());
+        api.MapGet("/Kinora/Posters/{file}", async (string file, CancellationToken cancel) => Regex.IsMatch(file, @"^[A-Za-z0-9_-]+\.(jpg|png|webp)$") ? await Picture(file, 342, cancel) : Results.NotFound());
 
         api.MapGet("/UserViews", async (HttpContext c) =>
         {

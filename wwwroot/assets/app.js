@@ -87,14 +87,14 @@ function pager(sel, page, total, go, top) {
 const ICON = {
   dash: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   users: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', devices: 'M3 5h18v12H3zM8 21h8', monitor: 'M3 13h4l3-8 4 14 3-6h4',
-  libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8', codecs: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', requests: 'M4 5h16v11H9l-5 4zM12 8v5M9.500 10.500h5', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8', codecs: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   plugins: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   tasks: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', keys: 'M8 15a4 4 0 1 1 3-7l10 0v4h-3v3h-3v-3h-4a4 4 0 0 1-3 3z', updates: 'M12 20V9M7 13l5-5 5 5M5 4h14',
   log: 'M5 6h14M5 12h14M5 18h9', settings: 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h4c2 0 2-3 2-3 0-5-4-9-9-9zM7 11h1M10 7h1M15 7h1',
   scan: 'M20 12a8 8 0 1 1-3-6M20 3v5h-5', backup: 'M12 4v11M7 11l5 5 5-5M5 20h14', power: 'M12 3v8M7 6a8 8 0 1 0 10 0', folder: 'M3 6h7l2 3h9v10H3z'
 };
-const TITLE = { plugin: 'Plugin', dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
-const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
+const TITLE = { plugin: 'Plugin', dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', requests: 'Prośby o filmy', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
+const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'requests', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
 $('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only owner-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
 const LOAD = {}; let pageId = '', pageTimer;
 function openView() {
@@ -146,7 +146,7 @@ async function start() {
   try { const who = await api('/me'); if (who.role !== 'admin') return showMine(who); me = await api('/admin/me'); } catch { sessionStorage.removeItem(TOKEN); return showLogin(); }
   $('#gate').hidden = true; $('#setup').hidden = true; $('#app').hidden = false; document.documentElement.classList.toggle('not-owner', !me.owner);
   $('#avatar').textContent = (me.displayName || me.username).charAt(0).toUpperCase(); $('#accountName').textContent = me.displayName || me.username;
-  openView(); if (view !== 'plugins') api('/admin/plugins').then(d => { plugs = d.items; pageLinks(); }).catch(() => {}); status();
+  openView(); if (view !== 'plugins') api('/admin/plugins').then(d => { plugs = d.items; pageLinks(); }).catch(() => {}); status(); if (view !== 'requests') loadRequests().catch(() => {});
 }
 async function status() {
   if (!me) return; const o = $('#online');
@@ -521,6 +521,18 @@ actions('#fixList', {
   edit: d => openEdit(+d.id), remove: d => openRemove(+d.id), restore: async (d, b) => { await run(b, () => post('/admin/media/hidden/restore', { path: d.path }), 'Plik wróci do biblioteki przy najbliższym sprawdzeniu.'); load(true); }, identify: d => openIdentify(fixItems[d.i]), refresh: async (d, b) => { const m = fixItems[d.i]; if (await run(b, () => post(`/media/${m.id}/refresh-metadata`), r => stillMissing(r) ? `${m.title}: TMDB nie ma wszystkich danych w wybranym języku.` : `Uzupełniono: ${m.title}.`)) load(true); } });
 $('#fixSubs').onclick = e => run(e.currentTarget, async () => { let saved = 0, missing = 0, error = ''; const list = [...fixItems]; for (const [i, m] of list.entries()) { notice(`Pobieranie napisów: ${i + 1} z ${list.length}…`); try { const r = await takeSubs(m); saved += r.saved; missing += r.missing; if (r.error) error = r.error; if (r.stop) break; } catch (x) { error = x.message; if (!me) break; } } await LOAD.fix(); return { saved, missing, error }; }, r => `Pobrano: ${num(r.saved)}. Nie znaleziono: ${num(r.missing)}.${r.error ? ' ' + r.error : ''}`);
 $('#fixPage').onclick = e => run(e.currentTarget, async () => { let ok = 0; const list = [...fixItems]; for (const [i, m] of list.entries()) { notice(`Pobieranie metadanych: ${i + 1} z ${list.length}…`); try { if (!stillMissing(await post(`/media/${m.id}/refresh-metadata`))) ok++; } catch { if (!me) return { ok, all: list.length }; } } await LOAD.fix(); return { ok, all: list.length }; }, r => `Uzupełniono ${r.ok} z ${r.all}. Pozostałym wskaż tytuł ręcznie.`);
+
+/* ---------- requests ---------- */
+const REQ = { new: ['Czeka', 'warn'], accepted: ['Będzie dodany', 'accent'], rejected: ['Odrzucona', 'muted'], done: ['Już w bibliotece', 'muted'] };
+async function loadRequests() {
+  const d = await api('/admin/requests'), link = $('#rail a[href="#requests"] span');
+  link.textContent = TITLE.requests + (d.waiting ? ` (${num(d.waiting)})` : ''); $('#reqOn').checked = d.enabled; $('#reqKey').hidden = d.tmdb;
+  const act = (id, to, label, main) => `<button class="pill${main ? ' main' : ''}" data-act="set" data-id="${id}" data-to="${to}">${label}</button>`;
+  setHtml($('#reqList'), d.items.map(q => `<div class="card item">${q.poster ? `<img class="thumb" loading="lazy" src="${esc(q.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(q.title)}${q.year ? ` (${q.year})` : ''}</h3><p><span class="${REQ[q.status][1]}">${REQ[q.status][0]}</span> · ${q.series ? 'Serial' : 'Film'} · ${esc(when(q.created))}</p><p class="muted small">Prosi: ${esc(q.users.join(', '))}</p></div>${q.status === 'new' ? act(q.id, 'accepted', 'Dodam', true) + act(q.id, 'rejected', 'Odrzuć') : q.status === 'accepted' ? act(q.id, 'rejected', 'Odrzuć') : q.status === 'rejected' ? act(q.id, 'new', 'Przywróć') : ''}</div>`).join('') || '<p class="card empty">Nikt o nic nie prosi.</p>');
+}
+LOAD.requests = loadRequests;
+actions('#reqList', { set: async (d, b) => { await run(b, () => api('/admin/requests/' + d.id, { method: 'PUT', body: { status: d.to } }), { accepted: 'Domownik zobaczy, że film będzie dodany. Prośba zamknie się sama, gdy film pojawi się w bibliotece.', rejected: 'Prośba odrzucona.', new: 'Prośba znowu czeka.' }[d.to]); load(true); } });
+$('#reqOn').onchange = async e => { const on = e.currentTarget.checked; await run(e.currentTarget, () => api('/admin/requests/settings', { method: 'PUT', body: { enabled: on } }), on ? 'Prośby włączone.' : 'Prośby wyłączone.'); load(true); };
 
 /* ---------- codecs ---------- */
 let codecPage = 1; const LEVEL = { broken: ['Uszkodzony plik', 'err'], video: ['Nie zagra', 'err'], silent: ['Bez dźwięku', 'warn'], partial: ['Częściowo', 'accent'], server: ['Przerobi serwer', 'accent'] }; let codecSaved = '';
