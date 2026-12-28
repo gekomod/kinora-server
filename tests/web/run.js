@@ -103,22 +103,6 @@ async function walk(browser, name, options) {
   assert.deepStrictEqual(await page.evaluate(() => [WEB.hears('aac'), WEB.hears('dts'), WEB.hears('truehd'), WEB.sees({ Codec: 'h264' }, 'mp4'), WEB.sees({ Codec: 'h264', BitDepth: 10 }, 'mp4'), WEB.sees({ Codec: 'mpeg4' }, 'avi'), WEB.copies({ Codec: 'h264', BitDepth: 8 }), WEB.copies({ Codec: 'hevc' })]),
     [true, false, false, true, false, false, true, false]);
 
-  // Film przerobiony przez serwer (HLS): Safari gra go samo, pozostałe przez hls.js. Start od środka, jak przy wznawianiu.
-  if (process.env.HLS) {
-    const how = await page.evaluate((url) => new Promise((done) => {
-      const v = WEB.video(), native = !!v.canPlayType('application/vnd.apple.mpegurl');
-      if (!native && !Hls.isSupported()) return done('brak HLS');
-      const wait = setTimeout(() => done('HLS nie gra: ' + v.currentTime + ' ' + v.readyState), 12000);
-      const over = (text) => { clearTimeout(wait); WEB.detach(); v.removeAttribute('src'); v.load(); v.remove(); done(text); };
-      document.body.appendChild(v);
-      v.addEventListener('loadedmetadata', () => { if (Math.abs(v.currentTime - 30) > 1) v.currentTime = 30; WEB.play(v, () => over('HLS zablokowany')); });
-      v.addEventListener('timeupdate', () => { if (v.currentTime > 31 && v.videoWidth) over((v.src.startsWith('blob:') ? 'hls.js' : 'wbudowany') + ' OK'); });
-      WEB.attach(v, url, 30, () => over('HLS błąd ' + (v.error && v.error.message)));
-    }), origin + '/hls/main.m3u8?ApiKey=x');
-    console.log('HLS:', how);
-    assert.match(how, process.env.HLS_NATIVE ? /^wbudowany OK/ : /OK$|^brak HLS$/);
-  }
-
   // Czołówka: przycisk jest tylko w jej trakcie i przenosi na jej koniec. Odcinek bez czołówki go nie ma.
   mock.trouble.intro = true;
   await page.evaluate(() => open('player', { id: 'e1', fromStart: true }));
@@ -134,6 +118,22 @@ async function walk(browser, name, options) {
   assert.ok(await page.evaluate(() => document.querySelector('.skip').classList.contains('hidden')));
   await page.goBack();
   mock.trouble.intro = false;
+
+  // Film przerobiony przez serwer (HLS): Safari gra go samo, pozostałe przez hls.js. Start od środka, jak przy wznawianiu.
+  if (process.env.HLS) {
+    const how = await page.evaluate((url) => new Promise((done) => {
+      const v = WEB.video(), native = !!v.canPlayType('application/vnd.apple.mpegurl');
+      if (!native && !Hls.isSupported()) return done('brak HLS');
+      const wait = setTimeout(() => done('HLS nie gra: ' + v.currentTime + ' ' + v.readyState), 12000);
+      const over = (text) => { clearTimeout(wait); WEB.detach(); v.removeAttribute('src'); v.load(); v.remove(); done(text); };
+      document.body.appendChild(v);
+      v.addEventListener('loadedmetadata', () => { if (Math.abs(v.currentTime - 30) > 1) v.currentTime = 30; WEB.play(v, () => over('HLS zablokowany')); });
+      v.addEventListener('timeupdate', () => { if (v.currentTime > 31 && v.videoWidth) over((v.src.startsWith('blob:') ? 'hls.js' : 'wbudowany') + ' OK'); });
+      WEB.attach(v, url, 30, () => over('HLS błąd ' + (v.error && v.error.message)));
+    }), origin + '/hls/main.m3u8?ApiKey=x');
+    console.log('HLS:', how);
+    assert.match(how, process.env.HLS_NATIVE ? /^wbudowany OK/ : /OK$|^brak HLS$/);
+  }
 
   // Prośba o film spoza biblioteki, potem jej wycofanie z listy własnych próśb.
   mock.asks.length = 0;

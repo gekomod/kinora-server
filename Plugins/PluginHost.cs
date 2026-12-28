@@ -532,7 +532,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => services.GetRequiredService<TmdbMetadata>().AskAsync(path, stop);
 
     /// <summary>Null when nothing was found or the plugin that found it does not work now.</summary>
-    public async Task<(long Start, long End)?> IntroAsync(long mediaId, long size) => await intros.GetAsync(mediaId, size) is { } x && _running.ContainsKey(x.Plugin) ? (x.Start, x.End) : null;
+    public async Task<(long Start, long End)?> IntroAsync(long mediaId, long size) => (await intros.GetAsync(mediaId, size)).Where(x => _running.ContainsKey(x.Plugin)).Select(x => ((long, long)?)(x.Start, x.End)).FirstOrDefault();
 
     async Task<MediaRow> RowAsync(long mediaId) => (await catalog.GetAsync()).ById.GetValueOrDefault(Ids.Media(mediaId))?.Row ?? throw new PluginException($"Nie ma filmu o numerze {mediaId}.");
 
