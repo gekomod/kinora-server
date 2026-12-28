@@ -49,6 +49,13 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.79 — „Pomiń czołówkę”
+
+- Nowy plugin „Pomiń czołówkę” (Pluginy → Dodaj plugin, domyślnie wyłączony) znajduje czołówki po muzyce, która powtarza się w odcinkach jednego sezonu. W odtwarzaczu pojawia się wtedy przycisk „Pomiń czołówkę”.
+- Pracuje w nocy (domyślnie od 1:00 do 6:00), po jednym pliku, powoli i tylko gdy nikt niczego nie ogląda. Na swojej stronie pokazuje postęp i ma przycisk „Sprawdź teraz” dla wybranego sezonu.
+- Sezon musi mieć co najmniej dwa odcinki, a czołówka od 15 sekund do 2,5 minuty w pierwszych 10 minutach. Wyłączenie pluginu ukrywa przycisk.
+- Aplikacje pytają o czołówkę tak jak w Jellyfinie (`/MediaSegments`). Własny plugin: `ReadAudioAsync`, `SetIntroAsync`, `IsAnyoneWatchingAsync`.
+
 ## KINORA Server 0.6.78 — prośby o filmy
 
 - Domownik szuka tytułu w aplikacji. Gdy nie ma go w bibliotece, może kliknąć „Poproś”. Swoje prośby widzi na ekranie „Szukaj” i może je wycofać. Limit to 10 otwartych próśb na osobę. Działa w przeglądarce; w pozostałych aplikacjach po ich aktualizacji.

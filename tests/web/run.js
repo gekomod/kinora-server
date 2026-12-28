@@ -103,6 +103,22 @@ async function walk(browser, name, options) {
   assert.deepStrictEqual(await page.evaluate(() => [WEB.hears('aac'), WEB.hears('dts'), WEB.hears('truehd'), WEB.sees({ Codec: 'h264' }, 'mp4'), WEB.sees({ Codec: 'h264', BitDepth: 10 }, 'mp4'), WEB.sees({ Codec: 'mpeg4' }, 'avi'), WEB.copies({ Codec: 'h264', BitDepth: 8 }), WEB.copies({ Codec: 'hevc' })]),
     [true, false, false, true, false, false, true, false]);
 
+  // Czołówka: przycisk jest tylko w jej trakcie i przenosi na jej koniec. Odcinek bez czołówki go nie ma.
+  mock.trouble.intro = true;
+  await page.evaluate(() => open('player', { id: 'e1', fromStart: true }));
+  await page.waitForSelector('.skip:not(.hidden)');
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => { const a = document.querySelector('.skip').getBoundingClientRect(), b = document.querySelector('.osd .bar').getBoundingClientRect(); return a.left >= 0 && a.right <= innerWidth && a.bottom <= b.top; }), 'przycisk czołówki nie zasłania paska');
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'czolowka-' + name + '.png') });
+  await press('.skip');
+  await page.waitForFunction(() => { const v = document.querySelector('video'); return v.currentTime >= 20 && !v.paused && document.querySelector('.skip').classList.contains('hidden'); });
+  await page.goBack();
+  await page.evaluate(() => open('player', { id: 'e2', fromStart: true }));
+  await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 2; });
+  assert.ok(await page.evaluate(() => document.querySelector('.skip').classList.contains('hidden')));
+  await page.goBack();
+  mock.trouble.intro = false;
+
   // Film przerobiony przez serwer (HLS): Safari gra go samo, pozostałe przez hls.js. Start od środka, jak przy wznawianiu.
   if (process.env.HLS) {
     const how = await page.evaluate((url) => new Promise((done) => {

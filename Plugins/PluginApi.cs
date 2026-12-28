@@ -68,6 +68,12 @@ public interface IKinora
     Task<bool> AddUserAsync(string login, string name, IReadOnlyCollection<string>? libraries = null);
     /// <summary>Marks titles as watched or started by this account and adds them to the history. Newer entries in Kinora stay. Returns how many titles changed.</summary>
     Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source);
+    /// <summary>Whether a film is playing now. Heavy work on the disks should wait.</summary>
+    Task<bool> IsAnyoneWatchingAsync();
+    /// <summary>Sound of the first track, one channel. The server reads one file at a time, slowly and with low priority: ten minutes of sound take about half a minute.</summary>
+    Task<short[]> ReadAudioAsync(long mediaId, TimeSpan from, TimeSpan length, int samplesPerSecond, CancellationToken stop = default);
+    /// <summary>The apps offer to skip this part of the episode while the plugin works. Null removes it.</summary>
+    Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end);
     /// <summary>Writes to the log in the panel.</summary>
     Task LogAsync(string title, string? detail = null, bool warning = false);
 }

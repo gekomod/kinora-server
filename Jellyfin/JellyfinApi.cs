@@ -29,7 +29,7 @@ static class JellyfinApi
     static IResult List(IReadOnlyCollection<object> items, int? total = null, int start = 0) => Ok(new { Items = items, TotalRecordCount = total ?? items.Count, StartIndex = start });
 
     /// <summary>Paths of this API; the server's own panel and /api are left out, so other web pages cannot reach them.</summary>
-    static bool IsOurs(PathString path) => new[] { "/System", "/Users", "/UserViews", "/UserItems", "/UserFavoriteItems", "/UserPlayedItems", "/UserImage", "/Items", "/Shows", "/Videos", "/Sessions", "/QuickConnect", "/Kinora", "/LiveTv", "/LiveStreams" }
+    static bool IsOurs(PathString path) => new[] { "/System", "/Users", "/UserViews", "/UserItems", "/UserFavoriteItems", "/UserPlayedItems", "/UserImage", "/Items", "/Shows", "/Videos", "/Sessions", "/QuickConnect", "/Kinora", "/MediaSegments", "/LiveTv", "/LiveStreams" }
         .Any(p => path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
 
     static string? Field(string header, string name)
@@ -200,6 +200,16 @@ static class JellyfinApi
 
         // Somebody signed in on a phone or a computer lets another device in, always to their own account.
         api.MapPost("/QuickConnect/Authorize", (HttpContext c, string? code) => { if (quick.ByCode(code) is not { } q) return Results.NotFound(); q.UserId = User(c).UserId; return Ok(true); });
+
+        // Intros found by a plugin, in the form that Jellyfin has had since 10.10.
+        var plugins = app.Services.GetRequiredService<PluginHost>();
+        api.MapGet("/MediaSegments/{id}", async (HttpContext c, string id) =>
+        {
+            if ((await Visible(c)).ById.GetValueOrDefault(Ids.Clean(id)) is not { } entry) return Results.NotFound();
+            var types = c.Request.Query["includeSegmentTypes"].SelectMany(t => (t ?? "").Split(',')).Where(t => t != "").ToList();
+            if (entry.Type != "Episode" || types.Count > 0 && !types.Contains("Intro", StringComparer.OrdinalIgnoreCase) || await plugins.IntroAsync(entry.Row.Id, entry.Row.Size) is not { } intro) return List([]);
+            return List([new { Id = Ids.Tag("intro" + entry.Id) + Ids.Tag(entry.Id), ItemId = entry.Id, Type = "Intro", StartTicks = intro.Start, EndTicks = intro.End }]);
+        });
 
         // Titles the household asks for. Not a part of Jellyfin, so an app must cope with a server that does not have it.
         var requests = app.Services.GetRequiredService<TitleRequests>();

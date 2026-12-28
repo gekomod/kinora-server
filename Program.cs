@@ -32,7 +32,7 @@ builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Transcoder>(s
 builder.Services.AddSingleton<TrustedProxies>(); builder.Services.AddSingleton<QuickConnect>(); PlaybackFiles.Downloaded=Path.Combine(dataDir,"subtitles");
 builder.Services.AddHttpClient("opensubtitles",c=>{c.Timeout=TimeSpan.FromSeconds(25);c.MaxResponseContentBufferSize=8_000_000;c.DefaultRequestHeaders.UserAgent.ParseAdd("KINORA v"+AppInfo.Version);});
 builder.Services.AddSingleton<OpenSubtitles>(); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Trash>(s,cs)); builder.Services.AddHostedService(s=>s.GetRequiredService<Trash>());
- builder.Services.AddSingleton(new JellyfinCatalog(cs)); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<TitleRequests>(s,cs)); builder.Services.AddHostedService<JellyfinDetailsWorker>();
+ builder.Services.AddSingleton(new JellyfinCatalog(cs)); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<TitleRequests>(s,cs)); builder.Services.AddSingleton(new IntroStore(cs)); builder.Services.AddHostedService<JellyfinDetailsWorker>();
 builder.Services.AddHttpClient("plugins",c=>{c.Timeout=TimeSpan.FromSeconds(30);c.DefaultRequestHeaders.UserAgent.ParseAdd("KINORA/"+AppInfo.Version);});
 builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<PluginHost>(s,dataDir)); builder.Services.AddHostedService(s=>s.GetRequiredService<PluginHost>());
 // Request logging would write the access tokens from stream addresses to the system journal.

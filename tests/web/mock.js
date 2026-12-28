@@ -100,6 +100,7 @@ function start(port, video) {
         return send({ Enabled: true, Left: 10, Items: asks });
       }
       if (p.startsWith('Kinora/Posters/')) { res.setHeader('Content-Type', 'image/png'); return res.end(png(90, 60, 120)); }
+      if (p === 'MediaSegments/e1' && trouble.intro) return send(list([{ Id: 'i', ItemId: 'e1', Type: 'Intro', StartTicks: 10000000, EndTicks: 200000000 }]));
       if (p === 'Shows/s1/Seasons') return send(list([{ Id: 'z1', Name: 'Sezon 1' }]));
       if (p === 'Shows/s1/Episodes') return send(list(episodes));
       if ((m = /^Items\/(\w+)\/Similar$/.exec(p))) return send(list(movies.slice(1, 6)));
@@ -119,4 +120,4 @@ function start(port, video) {
     server.listen(port, () => resolve({ server, reports, trouble }));
   });
 }
-module.exports = { start, asks };
+module.exports = { start, asks, trouble };

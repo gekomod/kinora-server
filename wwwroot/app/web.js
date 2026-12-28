@@ -79,7 +79,7 @@ window.WEB = (function () {
       sliding = type !== 'up';
       Player.pointer(type, { target: e.target, clientX: t.clientX });
       if (e.cancelable) e.preventDefault();
-    } else if (type === 'up' && from && !from.many && Math.abs(t.clientX - from.x) + Math.abs(t.clientY - from.y) < 20 && e.target.closest('.player') && !e.target.closest('.osd:not(.hidden), .osd-top, .web-back, .center')) {
+    } else if (type === 'up' && from && !from.many && Math.abs(t.clientX - from.x) + Math.abs(t.clientY - from.y) < 20 && e.target.closest('.player') && !e.target.closest('.osd:not(.hidden), .osd-top, .skip, .web-back, .center')) {
       // Safari nie zgłasza kliknięcia w samym filmie, więc dotknięcie obsługujemy sami.
       if (e.cancelable) e.preventDefault();
       Player.pointer('click', { target: document.querySelector('.player'), clientX: t.clientX });
@@ -143,7 +143,7 @@ window.WEB = (function () {
         var el = e.target.closest('.f');
         if (el && el !== Nav.current && Nav.scope().contains(el)) Nav.focus(el, true);
       });
-      document.addEventListener('dblclick', function (e) { if (Player && canFull() && !WEB.touched() && !e.target.closest('.osd, .osd-top, .web-back')) full(); });
+      document.addEventListener('dblclick', function (e) { if (Player && canFull() && !WEB.touched() && !e.target.closest('.osd, .osd-top, .skip, .web-back')) full(); });
       var bless = function () { if (!Player) WEB.video().load(); document.removeEventListener('click', bless, true); };
       document.addEventListener('click', bless, true);
 
