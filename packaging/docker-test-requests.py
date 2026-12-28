@@ -40,9 +40,10 @@ def app(name, secret): return device + ', Token="' + call("POST", "/Users/Authen
 
 
 admin = "Bearer " + call("POST", "/api/v1/auth/login", {"username": login, "password": password})[1]["accessToken"]
+fresh = secrets.token_hex(12)
 names = ["prosi-" + secrets.token_hex(3), "tez-" + secrets.token_hex(3)]
-for n in names: call("POST", "/api/v1/admin/users", {"username": n, "displayName": n.title(), "password": "haslo-prosby-123"}, admin)
-ann, bob = (app(n, "haslo-prosby-123") for n in names)
+for n in names: call("POST", "/api/v1/admin/users", {"username": n, "displayName": n.title(), "password": fresh}, admin)
+ann, bob = (app(n, fresh) for n in names)
 mine = lambda who: call("GET", "/Kinora/Requests", None, who)[1]
 ask = lambda who, i, series=False: call("POST", "/Kinora/Requests", {"TmdbId": i, "Series": series}, who)
 search = lambda who, term: call("GET", "/Kinora/Requests/Search?searchTerm=" + urllib.parse.quote(term), None, who)[1]["Items"]
