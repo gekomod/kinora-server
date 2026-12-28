@@ -12,6 +12,7 @@ public sealed class QuickConnect
     public sealed class Request
     {
         public required string Secret, Code, Device, App, Version, Address;
+        public string? DeviceId;
         public DateTime Added = DateTime.UtcNow;
         public long? UserId;
     }
@@ -21,7 +22,7 @@ public sealed class QuickConnect
     readonly object _lock = new();
 
     /// <summary>Null when one address, or everybody together, asks for too many codes.</summary>
-    public Request? Start(string device, string app, string version, string address)
+    public Request? Start(string device, string app, string version, string address, string? deviceId = null)
     {
         lock (_lock)
         {
@@ -29,7 +30,7 @@ public sealed class QuickConnect
             if (_requests.Count >= 200 || _requests.Values.Count(r => r.Address == address) >= 20) return null;
             string code;
             do code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6"); while (_requests.Values.Any(r => r.Code == code));
-            var request = new Request { Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Code = code, Device = Cut(device), App = Cut(app), Version = Cut(version), Address = address };
+            var request = new Request { Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Code = code, Device = Cut(device), App = Cut(app), Version = Cut(version), Address = address, DeviceId = deviceId };
             return _requests[request.Secret] = request;
         }
     }
