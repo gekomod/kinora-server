@@ -25,7 +25,7 @@ docker exec $name test -s /var/lib/kinora/kinora.db
 # Konto, biblioteka i skanowanie prawdziwego pliku z folderu tylko do odczytu.
 docker rm -f $name >/dev/null
 docker volume create kinora-smoke >/dev/null
-docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v kinora-smoke:/var/lib/kinora -v "$media:/media/filmy:ro" -e KINORA_BOOTSTRAP_KEY=smoke-test-key "$image" >/dev/null
+docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v kinora-smoke:/var/lib/kinora -v "$media:/media/filmy:ro" --tmpfs /kopie:uid=1000,gid=1000 -e KINORA_BOOTSTRAP_KEY=smoke-test-key "$image" >/dev/null
 wait_up
 json(){ python3 -c "import json,sys;print(json.load(sys.stdin)$1)"; }
 post(){ curl -sS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer ${token:-}" -d "$2" "$url$1"; }
@@ -118,4 +118,8 @@ for f in Nierowny:1998:avi Rowny:1999:matroska; do IFS=: read -r n y format <<< 
   mv "$media/.nowy" "$media/Film $n ($y)"; done
 post "/api/v1/libraries/$id/scan" '{}'; echo
 python3 "$(dirname "$0")/docker-test-media.py" $url $name mpeg4
+# Drugi folder: dysk bazy, wnętrze kontenera i folder „:ro” mają być odrzucone. Ten test jest ostatni, bo blokuje logowanie.
+docker exec $name mkdir -p /var/lib/kinora/kopie /tmp/kopie
+python3 "$(dirname "$0")/docker-test-guard.py" $url tester smoke-test-password /kopie /var/lib/kinora/kopie /tmp/kopie /media/filmy
+docker exec $name sh -c 'ls -l /kopie; test "$(ls /kopie/kinora-manual-*.db | wc -l)" = 2; ! ls /kopie/*.part 2>/dev/null'
 echo "Obraz działa: $version"

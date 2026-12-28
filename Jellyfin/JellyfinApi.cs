@@ -113,8 +113,9 @@ static class JellyfinApi
             await events.WriteAsync("information", "auth", "Logowanie z aplikacji kodem", $"Użytkownik: {user.Username}; adres: {q.Address}; {q.App} ({q.Device})");
             return Ok(new { User = await UserDto(user), AccessToken = token, ServerId = await ServerId() });
         });
-        app.MapPost("/Users/AuthenticateByName", async (Login r, HttpContext ctx) =>
+        app.MapPost("/Users/AuthenticateByName", async (Login r, HttpContext ctx, LoginGuard guard) =>
         {
+            if (await guard.EnterAsync(ctx, r.Username) is { } refused) return refused;
             var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var header = Header(ctx);
             var device = $"{Field(header, "Client") ?? "Aplikacja"} ({Field(header, "Device") ?? "nieznane urządzenie"})";
@@ -125,6 +126,7 @@ static class JellyfinApi
                 await events.WriteAsync("warning", "auth", "Nieudana próba logowania", $"Użytkownik: {r.Username}; adres: {ip}; {device}");
                 return Results.Unauthorized();
             }
+            guard.Passed(ctx, r.Username);
             await events.WriteAsync("information", "auth", "Logowanie z aplikacji", $"Użytkownik: {r.Username}; adres: {ip}; {device}");
             return Ok(new { User = await UserDto(result.User), AccessToken = result.Token, ServerId = await ServerId() });
         });

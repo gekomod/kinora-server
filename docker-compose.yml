@@ -14,6 +14,8 @@ services:
       # „:ro” chroni pliki przed zmianą. Usuń „:ro”, jeśli chcesz usuwać filmy z dysku w panelu.
       - /mnt/filmy:/media/filmy:ro
       - /mnt/seriale:/media/seriale:ro
+      # Kopie bazy na drugim komputerze (folder sieciowy). W panelu: Wygląd i kopia → /kopie
+      # - /mnt/kopie-kinora:/kopie
 
 volumes:
   kinora-data:

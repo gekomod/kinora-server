@@ -160,7 +160,7 @@ Screens.login = function (el, params) {
     error.textContent = T('Łączenie…');
     promise.then(function () { busy = false; }, function (e) {
       busy = false;
-      error.textContent = e.status === 401 ? T('Błędna nazwa użytkownika lub hasło') : T('Nie można połączyć z serwerem');
+      error.textContent = e.status === 401 ? T('Błędna nazwa użytkownika lub hasło') : e.status === 429 ? T('Za dużo błędnych prób. Spróbuj ponownie za 15 minut') : T('Nie można połączyć z serwerem');
     });
   }
   if (!server) {
