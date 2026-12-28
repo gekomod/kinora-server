@@ -320,6 +320,11 @@
       <section class="card pad stack"><h2 class="h">Kolor panelu</h2><div id="colors" class="row"></div></section>
       <section class="card pad row between"><div><h2 class="h">Kopia zapasowa</h2><p id="backupAge" class="muted"></p></div><button class="pill main" id="backupNow">Utwórz kopię</button></section>
       <div id="backups" class="card list"></div>
+      <form id="copyForm" class="card pad stack owner-only"><h2 class="h">Kopia na drugim komputerze</h2>
+        <p class="muted small">Każda kopia bazy trafi też do tego folderu. Gdy zepsuje się dysk serwera, baza zostanie.</p>
+        <div class="fields"><label class="field grow">Folder<input id="copyFolder" autocomplete="off" spellcheck="false" placeholder="/kopie"></label><button class="pill main" type="submit">Zapisz i sprawdź</button></div>
+        <p id="copyState" class="small pre" role="status"></p>
+      </form>
       <p class="muted small">Kopia obejmuje ustawienia, konta, biblioteki i historię, bez plików wideo. Serwer robi ją sam co 24 godziny i trzyma 14 ostatnich.</p>
     </section>
   </main>

@@ -13,6 +13,7 @@ var TEXTS = {
   'Połącz z serwerem': ['Connect to your server', 'Mit dem Server verbinden'],
   'Wpisz sam adres, bez http i https': ['Type just the address, no http needed', 'Nur die Adresse eingeben, ohne http und https'],
   'Łączenie…': ['Connecting…', 'Verbinden…'],
+  'Za dużo błędnych prób. Spróbuj ponownie za 15 minut': ['Too many wrong attempts. Try again in 15 minutes', 'Zu viele Fehlversuche. Versuche es in 15 Minuten erneut'],
   'Błędna nazwa użytkownika lub hasło': ['Wrong username or password', 'Benutzername oder Passwort falsch'],
   'np. 192.168.1.10 lub filmy.mojadomena.pl': ['e.g. 192.168.1.10 or movies.example.com', 'z. B. 192.168.1.10 oder filme.example.com'],
   'Pod tym adresem nie ma serwera Jellyfin': ['No Jellyfin server found at this address', 'Unter dieser Adresse gibt es keinen Jellyfin-Server'],

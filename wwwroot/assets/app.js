@@ -700,11 +700,21 @@ function theme(id) { document.documentElement.dataset.theme = id; localStorage.s
 theme(document.documentElement.dataset.theme);
 actions('#colors', Object.fromEntries(COLORS.map(([id]) => [id, () => theme(id)])));
 const SOURCE = { manual: 'ręczna', automatic: 'automatyczna', prerestore: 'przed przywróceniem' };
+function showCopy(c) {
+  if (document.activeElement !== $('#copyFolder')) $('#copyFolder').value = c.folder;
+  const s = $('#copyState'); s.className = 'small pre ' + (c.error ? 'err' : c.lastUtc ? 'accent' : 'muted');
+  s.textContent = !c.folder ? 'Wyłączona.' : c.error ? 'Ostatnia kopia się nie udała. ' + c.error : c.lastUtc ? 'Działa. Ostatnia: ' + when(c.lastUtc) : 'Jeszcze nic nie skopiowano.';
+}
+$('#copyForm').onsubmit = e => { e.preventDefault(); $('#copyState').className = 'small pre muted'; $('#copyState').textContent = 'Sprawdzam folder…'; run(e.submitter, async () => {
+  try { const c = await api('/admin/backups/copy', { method: 'PUT', body: { folder: $('#copyFolder').value.trim() } }); $('#copyFolder').blur(); showCopy(c); load(true); }
+  catch (x) { $('#copyState').className = 'small pre err'; $('#copyState').textContent = x.message; }
+}); };
 LOAD.settings = async () => {
+  if (me.owner) api('/admin/backups/copy').then(showCopy).catch(() => {});
   const d = await api('/admin/backups'); $('#backupAge').textContent = d.items.length ? 'Ostatnia: ' + when(d.items[0].createdUtc) : 'Nie ma jeszcze żadnej kopii.';
   $('#backups').innerHTML = d.items.map(x => `<div class="entry"><span class="txt">${esc(when(x.createdUtc))}<small>${esc(SOURCE[x.source] || x.source)} · ${bytes(x.sizeBytes)}</small></span><span class="row owner-only"><button class="pill" data-act="get" data-file="${esc(x.fileName)}">Pobierz</button><button class="pill" data-act="restore" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Przywróć</button><button class="pill" data-act="drop" data-file="${esc(x.fileName)}" data-when="${esc(when(x.createdUtc))}">Usuń</button></span></div>`).join('') || empty('Tutaj pojawią się kopie bazy.');
 };
-async function makeBackup(btn) { if (await run(btn, () => post('/admin/backups'), r => `Utworzono kopię zapasową (${bytes(r.sizeBytes)}).`)) load(true); }
+async function makeBackup(btn) { if (await run(btn, () => post('/admin/backups'), r => `Utworzono kopię zapasową (${bytes(r.sizeBytes)}).${r.copied ? '' : ' Nie trafiła jednak na drugi komputer.'}`)) load(true); }
 $('#backupNow').onclick = e => makeBackup(e.currentTarget);
 const backupUrl = f => '/admin/backups/' + encodeURIComponent(f);
 actions('#backups', {

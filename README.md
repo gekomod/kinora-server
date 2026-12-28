@@ -49,6 +49,15 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.77 — blokada zgadywania haseł i kopia na drugim komputerze
+
+- Po 5 błędnych hasłach do jednego konta (albo 20 do różnych) adres czeka 15 minut. Konto nie jest blokowane, a zalogowane urządzenia działają dalej. Wpis trafia do Dziennika oraz na Discord lub Telegram, jeśli plugin wysyła błędy serwera.
+- Za pośrednikiem (Nginx Proxy Manager itp.) dodaj go w Ogólne → Adresy osób spoza domu. Bez tego wszyscy mają jeden adres i wspólną blokadę.
+- Wygląd i kopia → „Kopia na drugim komputerze”: każda kopia bazy trafia też do wskazanego folderu. Zostaje tam 30 ostatnich automatycznych. Serwer ostrzega, gdy folder leży na tym samym dysku co baza albo nie jest podłączony.
+- Automatyczna kopia powstaje dobę po poprzedniej, także gdy serwer był w tym czasie uruchamiany ponownie.
+
+Folder z drugiego komputera dodaj w `docker-compose.yml` w `volumes`, np. `- /mnt/kopie-kinora:/kopie`, i nadaj mu właściciela `1000:1000`. W panelu wpisz `/kopie`. Aby przywrócić taką kopię na nowym serwerze, wgraj plik do folderu `backups` w danych serwera i wybierz „Przywróć”.
+
 ## KINORA Server 0.6.76 — porządek w sesjach i historii
 
 - Urządzenia → Zalogowane: widać, kiedy sesji ostatnio użyto. Nieużywane znikają same: przeglądarka po dobie, aplikacja po 90 dniach. Klucze API zostają.
