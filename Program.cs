@@ -29,7 +29,7 @@ builder.Services.AddSingleton<LibraryWatcher>(); builder.Services.AddHostedServi
 builder.Services.AddSingleton(sp => new TrickplayService(dataDir));
 builder.Services.AddHostedService(_ => new MonitorHistoryWorker(cs));
 builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Transcoder>(s,dataDir)); builder.Services.AddHostedService(s=>s.GetRequiredService<Transcoder>());
-builder.Services.AddSingleton<QuickConnect>(); PlaybackFiles.Downloaded=Path.Combine(dataDir,"subtitles");
+builder.Services.AddSingleton<TrustedProxies>(); builder.Services.AddSingleton<QuickConnect>(); PlaybackFiles.Downloaded=Path.Combine(dataDir,"subtitles");
 builder.Services.AddHttpClient("opensubtitles",c=>{c.Timeout=TimeSpan.FromSeconds(25);c.MaxResponseContentBufferSize=8_000_000;c.DefaultRequestHeaders.UserAgent.ParseAdd("KINORA v"+AppInfo.Version);});
 builder.Services.AddSingleton<OpenSubtitles>(); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Trash>(s,cs)); builder.Services.AddHostedService(s=>s.GetRequiredService<Trash>());
  builder.Services.AddSingleton(new JellyfinCatalog(cs)); builder.Services.AddHostedService<JellyfinDetailsWorker>();
@@ -56,6 +56,10 @@ if(!string.IsNullOrWhiteSpace(resetAdminUser)||!string.IsNullOrWhiteSpace(resetA
 }
 // Administrator credentials are created explicitly in the first-run wizard.
 // Never generate an unknown password or silently create a default admin account.
+
+// Behind a reverse proxy everybody would have the address of the proxy.
+var proxies=app.Services.GetRequiredService<TrustedProxies>();proxies.Set((await db.GetSettingAsync(TrustedProxies.Setting)??"").Split(','));
+app.Use((ctx,next)=>{proxies.Apply(ctx);return next(ctx);});
 
 // Central guard: administrative routes that carry no check of their own require an administrator token.
 app.Use(async(ctx,next)=>{
@@ -179,6 +183,8 @@ app.MapGet("/api/v1/server/status",async()=>Results.Ok(new{name=await db.GetSett
 app.MapGet("/api/v1/server/capabilities",()=>Results.Ok(new{apiVersion="v1",serverRole="media-server",webPlayback=false,clientPlayback=true,features=new{httpRangeStreaming=true,playbackProgress=true,externalSubtitles=true,manualMetadataIdentification=true}}));
 app.MapGet("/api/v1/settings",async()=>Results.Ok(new{serverName=await db.GetSettingAsync("server_name")??"KINORA Server",version=AppInfo.Version,dataDirectory=dataDir,listen,tmdbApiKeyConfigured=!string.IsNullOrWhiteSpace(await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY")),metadataLanguage=await db.GetSettingAsync("metadata_language")??"pl-PL",metadataEnabled=!string.IsNullOrWhiteSpace(await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY"))}));
 app.MapPut("/api/v1/settings",async(SettingsUpdate r)=>{if(r.ServerName is not null){var serverName=r.ServerName.Trim();if(serverName.Length is <1 or >80)return Results.BadRequest(new{error="Nazwa serwera musi mieć od 1 do 80 znaków."});await db.SetSettingAsync("server_name",serverName);}if(r.TmdbApiKey is not null)await db.SetSettingAsync("tmdb_api_key",r.TmdbApiKey.Trim());if(!string.IsNullOrWhiteSpace(r.MetadataLanguage))await db.SetSettingAsync("metadata_language",r.MetadataLanguage.Trim());return Results.Ok(new{status="saved",settings=new{tmdbApiKeyConfigured=!string.IsNullOrWhiteSpace(await db.GetSettingAsync("tmdb_api_key")??Environment.GetEnvironmentVariable("KINORA_TMDB_API_KEY")),metadataLanguage=await db.GetSettingAsync("metadata_language")??"pl-PL"}});});
+app.MapGet("/api/v1/settings/proxies",()=>Results.Ok(proxies.View()));
+app.MapPut("/api/v1/settings/proxies",async(TrustedProxiesUpdate r,EventLogStore events)=>{if(proxies.Set(r.Addresses??[]) is{}wrong)return Results.BadRequest(new{error=$"„{wrong}” to nie adres IP. Wpisz np. 192.168.1.10 albo zakres 172.18.0.0/16."});var saved=string.Join(",",proxies.Addresses);await db.SetSettingAsync(TrustedProxies.Setting,saved);await events.WriteAsync("information","server","Zmieniono zaufanych pośredników",saved.Length==0?"brak":saved);return Results.Ok(proxies.View());});
 app.MapPost("/api/v1/metadata/tmdb/test",async(TmdbMetadata tmdb)=>{var result=await tmdb.LookupAsync("Inception",2010,false);return result is null?Results.BadRequest(new{ok=false,error=tmdb.LastError??"TMDB nie zwróciło wyników. Sprawdź klucz API."}):Results.Ok(new{ok=true,message="Połączenie z TMDB działa.",sample=result});});
 app.MapGet("/api/v1/metadata/tmdb/search",async(string title,int? year,bool? series,TmdbMetadata tmdb,CancellationToken ct)=>Results.Ok(await tmdb.SearchAsync(title,year,series??false,ct)));
 app.MapGet("/api/v1/storage/mounts",()=>Results.Ok(new{mounts=StorageBrowser.GetNetworkMounts()}));
@@ -327,12 +333,21 @@ app.MapMediaAdmin(cs,db,eventLog);app.MapSubtitleAdmin(db,eventLog);app.MapTrash
 app.MapGet("/",(HttpContext ctx)=>{ctx.Response.Headers.CacheControl="no-cache";return Asset("index.html");}); app.MapGet("/assets/{file}",(string file,HttpContext ctx)=>{
  if(file.EndsWith(".woff2"))ctx.Response.Headers.AccessControlAllowOrigin="*"; // pages of plugins live in a frame of their own origin
  return file.Contains("..")||file.Contains('/')||file.Contains('\\')?Results.NotFound():Asset("assets/"+file);});
+// Kinora for the browser: wwwroot/app.
+app.MapGet("/app/{file?}",(HttpContext ctx,string? file)=>{
+ if(file is not null&&(file=="index.html"||!System.Text.RegularExpressions.Regex.IsMatch(file,@"^[\w-]+(\.[\w-]+)+$")))return Results.NotFound();
+ var headers=ctx.Response.Headers;headers.CacheControl=file is null||!ctx.Request.Query.ContainsKey("v")?"no-cache":"public,max-age=31536000,immutable";
+ headers["X-Content-Type-Options"]="nosniff";
+ if(file is null)headers.ContentSecurityPolicy="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src https://gekomod.github.io; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+ if(file is not null)return Asset("app/"+file);
+ using var page=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("KINORA.Server.wwwroot.app.index.html")!);
+ return Results.Content(page.ReadToEnd().Replace("{v}",AppInfo.Version),"text/html; charset=utf-8");});
 if(int.TryParse(await db.GetSettingAsync("trickplay_parallel"),out var trickplayParallel))app.Services.GetRequiredService<TrickplayService>().Parallelism=Math.Clamp(trickplayParallel,0,TrickplayService.MaxParallel);
 app.Run();
 if(restartRequested)ProcessControl.Reexec(args);
 async Task<string> UpdateFeedAsync()=>await db.GetSettingAsync("update_manifest_url") is {Length:>0} own?own:AppInfo.UpdateFeed;
 bool CanWrite(string dir){try{var test=Path.Combine(dir,".kinora-write-test-"+Guid.NewGuid().ToString("N"));System.IO.File.WriteAllText(test,"ok");System.IO.File.Delete(test);return true;}catch{return false;}}
-IResult Asset(string name){var asm=Assembly.GetExecutingAssembly();var res=asm.GetManifestResourceNames().FirstOrDefault(n=>n.EndsWith(".wwwroot."+name.Replace('/','.'),StringComparison.OrdinalIgnoreCase));if(res is null)return Results.NotFound();using var st=asm.GetManifestResourceStream(res)!;using var ms=new MemoryStream();st.CopyTo(ms);var ct=name.EndsWith(".css")?"text/css; charset=utf-8":name.EndsWith(".js")?"text/javascript; charset=utf-8":name.EndsWith(".jpg")||name.EndsWith(".jpeg")?"image/jpeg":name.EndsWith(".png")?"image/png":name.EndsWith(".svg")?"image/svg+xml":name.EndsWith(".woff2")?"font/woff2":"text/html; charset=utf-8";return Results.Bytes(ms.ToArray(),ct);}
+IResult Asset(string name){var asm=Assembly.GetExecutingAssembly();var res=asm.GetManifestResourceNames().FirstOrDefault(n=>n.EndsWith(".wwwroot."+name.Replace('/','.'),StringComparison.OrdinalIgnoreCase));if(res is null)return Results.NotFound();using var st=asm.GetManifestResourceStream(res)!;using var ms=new MemoryStream();st.CopyTo(ms);var ct=name.EndsWith(".css")?"text/css; charset=utf-8":name.EndsWith(".js")?"text/javascript; charset=utf-8":name.EndsWith(".jpg")||name.EndsWith(".jpeg")?"image/jpeg":name.EndsWith(".png")?"image/png":name.EndsWith(".svg")?"image/svg+xml":name.EndsWith(".woff2")?"font/woff2":name.EndsWith(".webmanifest")?"application/manifest+json":name.EndsWith(".txt")?"text/plain; charset=utf-8":"text/html; charset=utf-8";return Results.Bytes(ms.ToArray(),ct);}
 record TrickplaySettings(int Parallel);record UserLibraries(bool All,List<long>? Libraries);record StorageMountRequest(string Protocol,string Server,string Share,string Name,string? Username,string? Password);record StorageUnmountRequest(string MountPoint);record IdentifyRequest(int TmdbId,bool Series);record PlaybackProgressUpdate(double PositionSeconds,double DurationSeconds);record PlaybackProgress(double PositionSeconds,double DurationSeconds,string? UpdatedUtc);record LibraryCreate(string Name,string? Type);record PathCreate(string Path);record PathDto(long Id,string Path);record LibraryDto(long Id,string Name,string Type,int PathCount,int MediaCount,List<PathDto> Paths,string? Cover=null);record MediaForMeta(string Title,int? Year,bool IsSeries,int? TmdbId,string Path);record SettingsUpdate(string? TmdbApiKey,string? MetadataLanguage,string? ServerName=null);record TmdbResult(string? Poster,string? Backdrop,string? Overview,int? Year,int? TmdbId,double? Rating,string? Duration,string? LocalizedTitle=null,string? Genres=null,string? Cast=null,bool IsSeries=false,string? ImdbId=null);
 sealed class Database(string cs){SqliteConnection Open()=>new(cs);public async Task InitializeAsync(){await using var c=Open();await c.OpenAsync();var x=c.CreateCommand();x.CommandText="""
 PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;

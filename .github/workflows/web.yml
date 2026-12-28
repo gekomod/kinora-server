@@ -1,0 +1,50 @@
+name: web
+on:
+  push:
+    branches: [main]
+    paths: ['wwwroot/app/**', 'tests/web/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['wwwroot/app/**', 'tests/web/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Film powstaje raz, na Linuksie: na macOS instalacja FFmpeg trwa dłużej niż cały test.
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p film/hls
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=24 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -force_key_frames 'expr:gte(t,n_forced*4)' -c:a aac -movflags +faststart film/film.mp4
+          ffmpeg -loglevel error -i film/film.mp4 -c copy -f hls -hls_time 4 -hls_playlist_type vod -hls_segment_filename 'film/hls/%d.ts' film/hls/main.m3u8
+      - uses: actions/upload-artifact@v4
+        with: { name: film, path: film, retention-days: 1 }
+
+  test:
+    needs: film
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: chromium, channel: chrome, os: ubuntu-latest }
+          # macOS: tylko tu WebKit ma systemowe wideo i HLS, jak Safari.
+          - { engine: webkit, channel: '', os: macos-15-intel, native: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: film, path: film }
+      - name: Przeglądarka
+        run: |
+          npm install --prefix /tmp/pw playwright@1.63.0 >/dev/null
+          if [ '${{ matrix.engine }}' = webkit ]; then (cd /tmp/pw && npx playwright install webkit >/dev/null); fi
+      - name: Przejście przez aplikację
+        env: { NODE_PATH: /tmp/pw/node_modules, ENGINE: '${{ matrix.engine }}', CHANNEL: '${{ matrix.channel }}', HLS: film/hls, HLS_NATIVE: '${{ matrix.native }}' }
+        run: node tests/web/run.js film/film.mp4

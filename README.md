@@ -14,6 +14,8 @@ docker compose up -d
 
 Panel: `http://IP_SERWERA:8787`. Pierwsze wejście uruchamia kreator konta administratora.
 
+Filmy w przeglądarce: `http://IP_SERWERA:8787/app`. Zobacz [Oglądanie w przeglądarce](#oglądanie-w-przeglądarce).
+
 - **Dane** (baza, okładki, miniatury) są w wolumenie `/var/lib/kinora`. Filmy montuj tylko do odczytu (`:ro`). Jeśli chcesz usuwać je z dysku w panelu, usuń `:ro` i daj użytkownikowi kontenera prawo zapisu.
 - **Pluginy** są w folderze `plugins` obok bazy. Zobacz [README-PLUGINS.md](README-PLUGINS.md).
 - **NFS/SMB** podłącz na komputerze z Dockerem i dopiero ten folder zamontuj w kontenerze. Dla NFS użyj opcji `actimeo=5`, żeby nowe filmy było widać od razu.
@@ -38,12 +40,32 @@ Gotowe paczki są w [wydaniach](https://github.com/gekomod/kinora-server/release
 
 # Historia zmian
 
-## KINORA Server 0.6.73 — ranga administratora
+## Oglądanie w przeglądarce
+
+Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem lub komputerze i zaloguj się kontem z panelu.
+
+- Na iPhonie wybierz w Safari „Udostępnij” → „Do ekranu początkowego”. Kinora otworzy się wtedy na całym ekranie, jak aplikacja.
+- Pliku, którego przeglądarka nie zagra (np. dźwięk DTS, a w wielu przeglądarkach też HEVC), nie trzeba zmieniać: serwer przetworzy go w trakcie oglądania. Musi mieć FFmpeg.
+- Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
+- Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
+
+## KINORA Server 0.6.75 — ranga administratora
 
 - Użytkownicy → „Edytuj” → „Ranga”: właściciel serwera może dać komuś rangę administratora i ją odebrać. Ta osoba loguje się ponownie na stronie serwera i widzi panel.
 - Właściciel to konto z kreatora pierwszego uruchomienia. Inny administrator go nie zmieni, nie zablokuje, nie usunie ani nie wyloguje. To samo dotyczy pozostałych administratorów.
 - Tylko właściciel dodaje, włącza, aktualizuje i usuwa pluginy, pobiera, przywraca i usuwa kopie bazy oraz instaluje aktualizacje.
 - Administrator widzi wszystkie biblioteki. Po odebraniu rangi ustaw ograniczenia na nowo.
+
+## KINORA Server 0.6.74 — prawdziwy adres IP za pośrednikiem
+
+- Przy domenie z pośrednikiem (Nginx Proxy Manager, Caddy, Traefik) panel pokazuje prawdziwy adres osoby, a nie pośrednika. Włącz to w Ogólne → Adresy osób spoza domu; KINORA sama podpowie wykryty adres.
+- Pośrednik musi wysyłać nagłówek `X-Forwarded-For` (wymienione robią to same). Serwer wierzy tylko pośrednikom z listy.
+- Wcześniejsze wpisy zachowują stary adres. Urządzenie pokaże nowy po ponownym zalogowaniu.
+- Jeśli ktoś łączy się wprost przez port przekierowany na routerze, a router podmienia adres, serwer nie może poznać prawdziwego. Taka osoba powinna używać adresu domeny z `https://`.
+
+## KINORA Server 0.6.73 — filmy w przeglądarce
+
+- Filmy i seriale obejrzysz w przeglądarce na telefonie i komputerze, pod adresem `IP:8787/app`. Link jest też w panelu i na stronie logowania.
 
 ## KINORA Server 0.6.72 — edycja i usuwanie kont, mniej pamięci
 

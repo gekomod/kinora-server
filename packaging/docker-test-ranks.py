@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Rangi kont: docker-test-ranks.py ADRES LOGIN HASŁO (konto właściciela). Zakłada i usuwa własne konta."""
-import json, sys, urllib.error, urllib.request
+import json, secrets, sys, urllib.error, urllib.request
 
 url, login, password = sys.argv[1:4]
-PASS = "haslo-testowe-123"
+PASS = secrets.token_hex(12)
 
 
 def call(method, path, body=None, token=None, headers=None):
@@ -77,7 +77,7 @@ try:
     check("własna ranga administratora", edit(ania, helper, role="user"), 403)
     logins = call("GET", API + "/devices", token=owner)[1]["logins"]
     for uid, name in ((boss, login), (ola, "ranga-ola")):
-        check("edycja " + name, edit(uid, helper, password="przejete-haslo-1"), 403)
+        check("edycja " + name, edit(uid, helper, password=secrets.token_hex(12)), 403)
         check("ukośnik " + name, call("PUT", f"/API/v1/Admin/users/{uid}/", {"username": name, "displayName": "x"}, helper), 403)
         check("blokada " + name, call("PUT", f"{API}/users/{uid}/enabled", {"enabled": False}, helper), 403)
         check("usunięcie " + name, call("DELETE", f"{API}/users/{uid}", token=helper), 403)

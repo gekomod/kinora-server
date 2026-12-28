@@ -22,12 +22,14 @@
     <label class="field">Hasło<input id="gatePass" name="password" type="password" autocomplete="current-password" required></label>
     <p id="gateError" class="err" role="alert"></p>
     <button class="pill main" type="submit">Zaloguj się</button>
+    <a class="pill" href="/app">Oglądaj filmy</a>
   </form>
 </div>
 
 <div id="mine" class="gate" hidden>
   <div class="card gate-card">
     <div class="row between"><div class="brand"><svg width="40" height="36"><use href="#mark"/></svg><div><div class="brand-name">KINORA</div><div id="myName" class="brand-sub"></div></div></div><button class="pill" id="myOut">Wyloguj</button></div>
+    <a class="pill" href="/app">Oglądaj filmy</a>
     <h1 class="big title">Szybkie logowanie</h1>
     <form id="myForm" class="stack">
       <p class="muted">Na telewizorze, telefonie lub konsoli wybierz w aplikacji Kinora „Zaloguj kodem”.</p>
@@ -77,6 +79,7 @@
   <input id="search" type="search" class="top-search" aria-label="Szukaj" placeholder="Szukaj filmów i seriali…" autocomplete="off">
   <div class="top-end">
     <span id="online" class="online" role="status"></span>
+    <a class="icon-btn" href="/app" target="_blank" rel="noopener" aria-label="Oglądaj filmy" title="Oglądaj filmy"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></a>
     <a class="icon-btn" href="#log" aria-label="Otwórz dziennik"><svg class="ic" width="22" height="22" viewBox="0 0 24 24"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg></a>
     <details class="account"><summary><span id="avatar" class="avatar" aria-hidden="true"></span><span class="sr">Konto</span></summary><div class="card account-menu"><strong id="accountName"></strong><button class="pill" id="logout">Wyloguj się</button></div></details>
     <button class="pill rail-toggle" id="railToggle" aria-expanded="false" aria-controls="rail">Menu</button>
@@ -134,6 +137,15 @@
           <label class="line"><span>Hasło</span><input id="osPass" type="password" autocomplete="new-password" placeholder="Zostaw puste, aby nie zmieniać"></label>
         </section>
         <div class="row"><button class="pill main" type="submit">Zapisz i sprawdź</button></div>
+      </form>
+      <form id="proxyForm" class="stack">
+        <section class="card form">
+          <h2 class="h">Adresy osób spoza domu</h2>
+          <p class="muted">Dotyczy domeny z pośrednikiem, np. Nginx Proxy Manager, Caddy lub Traefik. Bez tego przy każdym widać adres pośrednika. Wpisz jego adres, a KINORA odczyta od niego prawdziwy. Nie wpisuj adresu routera: wtedy każdy z internetu mógłby podać fałszywy adres.</p>
+          <label class="line"><span>Zaufany pośrednik</span><input id="pxList" autocomplete="off" maxlength="400" placeholder="np. 192.168.1.10"></label>
+          <div id="pxSeen"></div>
+        </section>
+        <div class="row"><button class="pill main" type="submit">Zapisz</button></div>
       </form>
     </section>
 

@@ -212,7 +212,7 @@ const lang = choices('#gLang', [['pl-PL', 'Polski'], ['en-US', 'English'], ['de-
 LOAD.general = async () => {
   const s = await api('/settings'); $('#gName').value = s.serverName; $('#gVersion').textContent = s.version; $('#gData').textContent = s.dataDirectory; $('#gListen').textContent = s.listen; lang.value = s.metadataLanguage;
   $('#gTmdbState').textContent = s.tmdbApiKeyConfigured ? 'Klucz jest zapisany.' : 'Brak klucza. Bez niego nie pobierzesz plakatów ani opisów.';
-  await loadOnline();
+  await loadOnline(); showProxies(await api('/settings/proxies'));
 };
 $('#generalForm').onsubmit = async e => {
   e.preventDefault(); const key = $('#gTmdb').value.trim();
@@ -226,6 +226,14 @@ $('#osForm').onsubmit = async e => {
   e.preventDefault(); await run(e.submitter, () => post('/admin/subtitles/settings', { apiKey: $('#osKey').value.trim() || null, username: $('#osUser').value.trim(), password: $('#osPass').value || null }), 'Zapisano. Połączenie z OpenSubtitles działa.');
   $('#osKey').value = $('#osPass').value = ''; run(null, loadOnline);
 };
+function showProxies(p) {
+  $('#pxList').value = p.addresses.join(', ');
+  $('#pxSeen').innerHTML = p.seen.map(s => `<div class="line"><span>${esc(s.address)}<small class="muted">${s.host ? `Domena: ${esc(s.host)}. ` : ''}Podał adres: ${esc(s.forwarded)}</small></span>${s.trusted ? '<strong>Zaufany</strong>' : `<button class="pill" type="button" data-trust="${esc(s.address)}">Dodaj</button>`}</div>`).join('')
+    || '<p class="muted">Nie widać jeszcze żadnego pośrednika. Otwórz KINORĘ przez swoją domenę, a potem odśwież tę stronę.</p>';
+}
+const saveProxies = (btn, list) => run(btn, async () => showProxies(await api('/settings/proxies', { method: 'PUT', body: { addresses: list.split(/[\s,;]+/) } })), 'Zapisano. Nowe logowania będą miały prawdziwy adres.');
+$('#proxyForm').onsubmit = e => { e.preventDefault(); saveProxies(e.submitter, $('#pxList').value); };
+$('#pxSeen').onclick = e => { const b = e.target.closest('[data-trust]'); if (b) saveProxies(b, $('#pxList').value + ' ' + b.dataset.trust); };
 $('#tmdbTest').onclick = e => run(e.currentTarget, () => post('/metadata/tmdb/test'), 'Połączenie z TMDB działa.');
 
 /* ---------- users ---------- */
