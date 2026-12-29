@@ -3,7 +3,7 @@
 using System.Net;
 using System.Text.Json;
 
-[Plugin("Sonarr", "1.0", Author = "gekomod", Description = "Po kliknięciu „Dodam” przy prośbie wysyła serial do Sonarra, który szuka wszystkich odcinków i je pobiera. Filmy obsługuje plugin „Radarr”.")]
+[Plugin("Sonarr", "1.1", Author = "gekomod", Description = "Po kliknięciu „Dodam” przy prośbie wysyła serial do Sonarra, który szuka wszystkich odcinków i je pobiera. Filmy obsługuje plugin „Radarr”.")]
 [Setting("url", "Adres Sonarra", Help = "Na przykład http://192.168.1.10:8989. Gdy Kinora działa w Dockerze, „localhost” oznacza jej kontener, więc wpisz adres komputera.")]
 [Setting("key", "Klucz API", Kind = SettingKind.Secret, Help = "Sonarr: Settings → General → API Key.")]
 [Setting("folder", "Folder na seriale", Help = "Tak jak w Sonarrze: Settings → Media Management → Root Folders. Puste: pierwszy z listy. Kinora musi mieć ten sam folder w bibliotece.")]
@@ -31,10 +31,10 @@ public class SonarrPlugin : KinoraPlugin
         try { if (File.Exists(WaitingFile)) _waiting = JsonSerializer.Deserialize<List<Show>>(await File.ReadAllTextAsync(WaitingFile, stop)) ?? []; }
         catch (JsonException) { /* cut off by a power failure */ }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        limit.CancelAfter(TimeSpan.FromSeconds(20)); // the server waits 30
+        limit.CancelAfter(TimeSpan.FromSeconds(25)); // the server waits 30
         try
         {
-            await TargetAsync(limit.Token);
+            await TargetAsync(stop);
             await File.WriteAllTextAsync(KnownFile, Address, stop);
         }
         // Sonarr that worked before may just be starting together with Kinora. A new address that does not answer is a mistake.
@@ -44,7 +44,8 @@ public class SonarrPlugin : KinoraPlugin
             return;
         }
         catch (Exception e) when (e is Unavailable or Refused) { throw new Exception(e.Message); } // the panel shows the name of the class
-        await SendWaitingAsync(limit.Token);
+        try { await SendWaitingAsync(limit.Token); }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { /* the timer sends the rest */ }
     }
 
     public override async Task OnTitleDecidedAsync(TitleRequest request, bool accepted, CancellationToken stop)
@@ -104,6 +105,92 @@ public class SonarrPlugin : KinoraPlugin
             : throw new Refused("TMDB nie zna numeru TVDB tego serialu. Dodaj go ręcznie w Sonarrze.");
     }
 
+    // --- questions of other plugins, for example „Brakujące odcinki” ---
+    /// <summary>Episode 0 stands for the whole season.</summary>
+    sealed record Wanted(int Season, int Episode);
+    /// <summary>"status": which shows Sonarr has and what it downloads now. "get": look for these episodes of one show. Show is the number from TMDB.</summary>
+    sealed record Question(string Action, int Show = 0, string Title = "", Wanted[]? Episodes = null);
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public override async Task<string> OnAskedAsync(string question, CancellationToken stop)
+    {
+        var q = JsonSerializer.Deserialize<Question>(question, Json);
+        return q switch
+        {
+            { Action: "status" } => JsonSerializer.Serialize(await StatusAsync(stop), Json),
+            { Action: "get", Show: > 0, Episodes.Length: > 0 } => await GetAsync(new(q.Show, q.Title, null), q.Episodes, stop),
+            _ => throw new Exception("Plugin Sonarr nie zna tego pytania.")
+        };
+    }
+
+    async Task<object> StatusAsync(CancellationToken stop)
+    {
+        var shows = (await CallAsync(HttpMethod.Get, "series", null, stop)).EnumerateArray().Where(s => Number(s, "tmdbId") > 0).ToDictionary(s => Number(s, "id"), s => Number(s, "tmdbId"));
+        var queue = (await CallAsync(HttpMethod.Get, "queue/details?includeEpisode=true", null, stop)).EnumerateArray()
+            .Where(q => shows.ContainsKey(Number(q, "seriesId")) && q.TryGetProperty("episode", out var e) && e.ValueKind == JsonValueKind.Object)
+            .Select(q =>
+            {
+                var (episode, status, size, left) = (q.GetProperty("episode"), Text(q, "status"), Amount(q, "size"), Amount(q, "sizeleft"));
+                var trouble = status is "failed" or "warning" or "downloadClientUnavailable" || Text(q, "trackedDownloadStatus") is "warning" or "error";
+                return new
+                {
+                    show = shows[Number(q, "seriesId")], season = Number(episode, "seasonNumber"), episode = Number(episode, "episodeNumber"), trouble,
+                    text = trouble ? "Problem z pobieraniem, sprawdź w Sonarrze" : status switch
+                    {
+                        "downloading" => size > 0 ? $"Pobiera się, {Math.Clamp((int)((size - left) * 100 / size), 0, 100)}%" : "Pobiera się", "completed" => "Pobrany, Sonarr przenosi plik", "paused" => "Pobieranie wstrzymane", _ => "W kolejce do pobrania"
+                    }
+                };
+            }).ToList();
+        return new { shows = shows.Values, queue };
+    }
+
+    static int Number(JsonElement x, string name) => x.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+    static double Amount(JsonElement x, string name) => x.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+    static string Text(JsonElement x, string name) => x.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+    async Task<string> GetAsync(Show show, Wanted[] wanted, CancellationToken stop)
+    {
+        var tvdb = await TvdbAsync(show, stop);
+        var known = await CallAsync(HttpMethod.Get, $"series?tvdbId={tvdb}", null, stop);
+        var isNew = known.ValueKind != JsonValueKind.Array || known.GetArrayLength() == 0;
+        int id;
+        if (isNew)
+        {
+            // Only the chosen episodes: nothing else is monitored or searched.
+            var (folder, profile) = await TargetAsync(stop);
+            id = Number(await CallAsync(HttpMethod.Post, "series", new
+            {
+                title = show.Title, tvdbId = tvdb, qualityProfileId = profile, rootFolderPath = folder, seriesType = "standard",
+                seasonFolder = true, monitored = true, addOptions = new { monitor = "none", searchForMissingEpisodes = false }
+            }, stop), "id");
+        }
+        else id = Number(known[0], "id");
+
+        // Sonarr reads the episodes of a new show in the background and then clears what is monitored. Before that every choice would be lost.
+        for (var tries = 0; ; tries++)
+        {
+            var now = await CallAsync(HttpMethod.Get, $"series/{id}", null, stop);
+            if (!now.TryGetProperty("addOptions", out var pending) || pending.ValueKind == JsonValueKind.Null) break;
+            if (tries == 30) throw new Unavailable("Sonarr jeszcze wczytuje ten serial. Spróbuj za kilka minut.");
+            await Task.Delay(TimeSpan.FromSeconds(2), stop);
+        }
+        var all = (await CallAsync(HttpMethod.Get, $"episode?seriesId={id}", null, stop)).EnumerateArray()
+            .Select(e => (Id: Number(e, "id"), Season: Number(e, "seasonNumber"), Episode: Number(e, "episodeNumber"), HasFile: e.TryGetProperty("hasFile", out var f) && f.ValueKind == JsonValueKind.True)).ToList();
+        var chosen = all.Where(e => wanted.Any(w => w.Season == e.Season && (w.Episode == 0 || w.Episode == e.Episode))).ToList();
+        if (chosen.Count == 0) throw new Refused("Sonarr nie ma takich odcinków. Może numerować ten serial inaczej niż TMDB.");
+        var missing = chosen.Where(e => !e.HasFile).ToList();
+        if (missing.Count == 0) throw new Refused("Według Sonarra te pliki są już na dysku. Sprawdź, czy Kinora ma ten sam folder w bibliotece.");
+
+        await CallAsync(HttpMethod.Put, "episode/monitor", new { episodeIds = missing.Select(e => e.Id), monitored = true }, stop);
+        if (!isNew) await CallAsync(HttpMethod.Put, "series/editor", new { seriesIds = new[] { id }, monitored = true }, stop);
+        var seasons = wanted.Where(w => w.Episode == 0).Select(w => w.Season).Distinct().Where(s => missing.Any(e => e.Season == s)).ToList();
+        foreach (var season in seasons) await CallAsync(HttpMethod.Post, "command", new { name = "SeasonSearch", seriesId = id, seasonNumber = season }, stop);
+        var single = missing.Where(e => !seasons.Contains(e.Season)).Select(e => e.Id).ToList();
+        if (single.Count > 0) await CallAsync(HttpMethod.Post, "command", new { name = "EpisodeSearch", episodeIds = single }, stop);
+        await Kinora.LogAsync("Brakujące odcinki", $"{show.Title}: Sonarr szuka odcinków: {missing.Count}.");
+        return "ok";
+    }
+
     /// <summary>The folder and quality profile from the settings, as Sonarr knows them.</summary>
     async Task<(string Folder, int Profile)> TargetAsync(CancellationToken stop)
     {
@@ -127,10 +214,13 @@ public class SonarrPlugin : KinoraPlugin
             question.Content = JsonContent.Create(body);
             await question.Content.LoadIntoBufferAsync(stop); // with a length: some proxies do not take a body in pieces
         }
+        // Two questions must fit in the start of the plugin. Adding takes longer: Sonarr asks its own sources then.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromSeconds(method == HttpMethod.Get ? 10 : 25));
         try
         {
-            using var answer = await Kinora.Http.SendAsync(question, stop);
-            var text = await answer.Content.ReadAsStringAsync(stop);
+            using var answer = await Kinora.Http.SendAsync(question, limit.Token);
+            var text = await answer.Content.ReadAsStringAsync(limit.Token);
             if (answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new Unavailable("Sonarr odrzucił klucz API.", true);
             if (answer.StatusCode == HttpStatusCode.NotFound) throw new Unavailable($"Pod adresem {Address} nie ma Sonarra w wersji 4 lub nowszej.", true);
             if ((int)answer.StatusCode is >= 500 or 408 or 429) throw new Unavailable($"Sonarr zgłosił błąd {(int)answer.StatusCode}.");
@@ -139,7 +229,7 @@ public class SonarrPlugin : KinoraPlugin
         }
         catch (JsonException) { throw new Unavailable($"Pod adresem {Address} odpowiada coś innego niż Sonarr."); }
         catch (HttpRequestException e) { throw new Unavailable($"Brak połączenia z {Address}: {e.Message}."); }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new Unavailable("Sonarr nie odpowiedział na czas."); }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new Unavailable($"{Address} nie odpowiada. Sprawdź adres, port i zaporę na tamtym komputerze."); }
     }
 
     /// <summary>Sonarr explains a refusal with a list of errors or with one message.</summary>

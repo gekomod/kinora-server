@@ -5,7 +5,7 @@ import http.server, json, pathlib, secrets, sys, threading, time, urllib.error, 
 
 url, login, password, tmdb_port, sonarr_port, host = sys.argv[1:]
 KEY = secrets.token_hex(16)
-calls, shows, state = [], {}, {"down": False}
+calls, shows, state = [], {}, {"down": False, "hang": False}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -28,6 +28,7 @@ class Sonarr(Fake):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or "null")
         path = self.path.removeprefix("/api/v3/")
         calls.append((self.command, path, body))
+        if state["hang"]: time.sleep(15)
         if state["down"]: return self.reply(503, {})
         if self.headers.get("X-Api-Key") != KEY: return self.reply(401, {})
         if path == "rootfolder": return self.reply(200, [{"id": 1, "path": "/seriale/"}, {"id": 2, "path": "/bajki"}])
@@ -88,12 +89,18 @@ try:
     good = f"http://{host}:{sonarr_port}/"
     assert "postać" in save(url="sonarr", key=KEY)
     assert "Brak połączenia" in save(url=f"http://{host}:1")
+    state["hang"] = True
+    assert "nie odpowiada" in save(url=good), "brak odpowiedzi ma być opisany słowami"
+    state["hang"] = False
     assert "klucz" in save(url=good, key="zly")
     assert "/seriale/, /bajki" in save(key=KEY, folder="/nie-ma")
     assert "HD-1080p" in save(folder="/bajki/", profile="4K")
     assert save(profile="hd-1080P") is None, log()
 
     assert "klucz" in save(key="zly") and save(key=KEY) is None, "zły klucz ma być widoczny także po udanym połączeniu"
+    state["hang"] = True
+    assert save(key=KEY) is None, "znany adres bez odpowiedzi: plugin ma czekać na Sonarra"
+    state["hang"] = False
 
     # Jedno „Dodam” to jeden serial w Sonarrze, choć prosiły dwie osoby, a przycisk kliknięto dwa razy.
     for who in ann, bob: assert ask(who, 101)[0] == 200

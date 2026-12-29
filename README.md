@@ -49,6 +49,15 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.82 — strona „Brakujące odcinki”
+
+- Plugin „Brakujące odcinki” ma własną stronę z listą braków i przyciskiem „Sprawdź teraz”.
+- Gdy działa plugin „Sonarr”, przy odcinku, sezonie i całym serialu jest „Dodaj do pobrania”. Jeśli Sonarr już szuka albo pobiera, zamiast przycisku widać postęp. Bez pluginu „Sonarr” strona pokazuje samą listę i informację, co wgrać.
+- Serial, którego nie ma w Sonarrze, zostanie dodany, ale pobiorą się tylko wybrane odcinki.
+- Własny plugin może pytać inne pluginy: `AskPluginAsync`, `OnAskedAsync`.
+- Gdy pod wpisanym adresem nic nie odpowiada, plugin pisze o tym wprost zamiast „TaskCanceledException”.
+- Jeśli Radarr lub Sonarr działał wcześniej, a przy starcie Kinory nie odpowiada, plugin czeka na niego, zamiast się wyłączyć.
+
 ## KINORA Server 0.6.81 — plugin „Sonarr”
 
 - Nowy plugin „Sonarr” (Pluginy → Dodaj plugin, domyślnie wyłączony) robi dla seriali to samo, co „Radarr” dla filmów: klikasz „Dodam” przy prośbie, a Sonarr szuka odcinków i je pobiera. Oba pluginy mogą działać razem.

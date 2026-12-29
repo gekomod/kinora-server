@@ -44,6 +44,7 @@ Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), 
 | `OnTitleDecidedAsync` | administrator kliknął „Dodam” (`accepted`) albo „Odrzuć”; raz dla tytułu, nawet gdy prosiło kilka osób. Od 0.6.80 |
 | `OnErrorAsync` | błąd serwera w Dzienniku |
 | `CheckPasswordAsync` | pierwsze logowanie na konto dodane przez ten plugin; ma 15 sekund i może działać równolegle z innymi. Od 0.6.68 |
+| `OnAskedAsync` | inny plugin pyta przez `AskPluginAsync`; odpowiedź to tekst, np. JSON. Od 0.6.82 |
 | `PageAsync` | nieobowiązkowa strona pluginu w panelu, opis niżej. Od 0.6.69 |
 | `OnTimerAsync` | co `Every`, najczęściej co 10 sekund |
 
@@ -61,6 +62,7 @@ Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa 
 - `IsAnyoneWatchingAsync()` – czy ktoś teraz ogląda. Ciężka praca na dyskach powinna wtedy poczekać. Od 0.6.79.
 - `ReadAudioAsync(numer, od, długość, próbek na sekundę)` – dźwięk pierwszej ścieżki. Serwer czyta jeden plik naraz i powoli. Od 0.6.79.
 - `SetIntroAsync(numer, początek, koniec)` – czołówka odcinka; aplikacje pokażą „Pomiń czołówkę”, dopóki plugin działa. Od 0.6.79.
+- `AskPluginAsync("sonarr", pytanie)` – pyta inny plugin po jego identyfikatorze; null, gdy go nie ma lub jest wyłączony. Przykład: „Brakujące odcinki” i „Sonarr”. Od 0.6.82.
 - `LogAsync(tytuł, szczegóły)` – wpis w Dzienniku.
 - `Http` – klient HTTP z limitem 30 sekund.
 - `DataFolder` – folder na własne pliki; zostaje po aktualizacji pluginu.

@@ -74,6 +74,8 @@ public interface IKinora
     Task<short[]> ReadAudioAsync(long mediaId, TimeSpan from, TimeSpan length, int samplesPerSecond, CancellationToken stop = default);
     /// <summary>The apps offer to skip this part of the episode while the plugin works. Null removes it.</summary>
     Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end);
+    /// <summary>Asks another plugin by its id, for example "sonarr". Null when it is not installed or does not work now. What to ask is up to that plugin. Waits two minutes at most.</summary>
+    Task<string?> AskPluginAsync(string plugin, string question, CancellationToken stop = default);
     /// <summary>Writes to the log in the panel.</summary>
     Task LogAsync(string title, string? detail = null, bool warning = false);
 }
@@ -99,5 +101,7 @@ public abstract class KinoraPlugin
     /// <summary>Optional: a page of the plugin in the panel. Returns HTML and is asked again after every click on a button with data-action.
     /// Encode titles, names and other foreign text with WebUtility.HtmlEncode. Has 30 seconds and may run at the same time as other calls.</summary>
     public virtual Task<string> PageAsync(PageRequest request, CancellationToken stop) => Task.FromResult("");
+    /// <summary>Another plugin asks through AskPluginAsync. The text of an exception goes back to it. May run at the same time as other calls.</summary>
+    public virtual Task<string> OnAskedAsync(string question, CancellationToken stop) => Task.FromResult("");
     public virtual Task OnTimerAsync(CancellationToken stop) => Task.CompletedTask;
 }
