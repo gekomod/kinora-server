@@ -92,6 +92,8 @@ public abstract class KinoraPlugin
     public virtual Task OnPlaybackStoppedAsync(Playback playback, CancellationToken stop) => Task.CompletedTask;
     public virtual Task OnErrorAsync(ServerError error, CancellationToken stop) => Task.CompletedTask;
     public virtual Task OnTitleRequestedAsync(TitleRequest request, CancellationToken stop) => Task.CompletedTask;
+    /// <summary>The administrator clicked "Dodam" or "Odrzuć". Called once for a title: User holds the names of everybody who asked for it.</summary>
+    public virtual Task OnTitleDecidedAsync(TitleRequest request, bool accepted, CancellationToken stop) => Task.CompletedTask;
     /// <summary>Asked only about accounts this plugin added, until the first right password: the server then keeps it. Has 15 seconds and may run at the same time as other calls.</summary>
     public virtual Task<bool> CheckPasswordAsync(string login, string password, CancellationToken stop) => Task.FromResult(false);
     /// <summary>Optional: a page of the plugin in the panel. Returns HTML and is asked again after every click on a button with data-action.
