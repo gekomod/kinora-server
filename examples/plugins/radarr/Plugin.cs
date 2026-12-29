@@ -3,7 +3,7 @@
 using System.Net;
 using System.Text.Json;
 
-[Plugin("Radarr", "1.0", Author = "gekomod", Description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera. Seriali Radarr nie obsługuje.")]
+[Plugin("Radarr", "1.1", Author = "gekomod", Description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera. Seriali Radarr nie obsługuje.")]
 [Setting("url", "Adres Radarra", Help = "Na przykład http://192.168.1.10:7878. Gdy Kinora działa w Dockerze, „localhost” oznacza jej kontener, więc wpisz adres komputera.")]
 [Setting("key", "Klucz API", Kind = SettingKind.Secret, Help = "Radarr: Settings → General → API Key.")]
 [Setting("folder", "Folder na filmy", Help = "Tak jak w Radarrze: Settings → Media Management → Root Folders. Puste: pierwszy z listy. Kinora musi mieć ten sam folder w bibliotece.")]
@@ -31,10 +31,10 @@ public class RadarrPlugin : KinoraPlugin
         try { if (File.Exists(WaitingFile)) _waiting = JsonSerializer.Deserialize<List<Film>>(await File.ReadAllTextAsync(WaitingFile, stop)) ?? []; }
         catch (JsonException) { /* cut off by a power failure */ }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        limit.CancelAfter(TimeSpan.FromSeconds(20)); // the server waits 30
+        limit.CancelAfter(TimeSpan.FromSeconds(25)); // the server waits 30
         try
         {
-            await TargetAsync(limit.Token);
+            await TargetAsync(stop);
             await File.WriteAllTextAsync(KnownFile, Address, stop);
         }
         // Radarr that worked before may just be starting together with Kinora. A new address that does not answer is a mistake.
@@ -44,7 +44,8 @@ public class RadarrPlugin : KinoraPlugin
             return;
         }
         catch (Exception e) when (e is Unavailable or Refused) { throw new Exception(e.Message); } // the panel shows the name of the class
-        await SendWaitingAsync(limit.Token);
+        try { await SendWaitingAsync(limit.Token); }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { /* the timer sends the rest */ }
     }
 
     public override async Task OnTitleDecidedAsync(TitleRequest request, bool accepted, CancellationToken stop)
@@ -117,10 +118,13 @@ public class RadarrPlugin : KinoraPlugin
             question.Content = JsonContent.Create(body);
             await question.Content.LoadIntoBufferAsync(stop); // with a length: some proxies do not take a body in pieces
         }
+        // Two questions must fit in the start of the plugin. Adding takes longer: Radarr asks its own sources then.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromSeconds(method == HttpMethod.Get ? 10 : 25));
         try
         {
-            using var answer = await Kinora.Http.SendAsync(question, stop);
-            var text = await answer.Content.ReadAsStringAsync(stop);
+            using var answer = await Kinora.Http.SendAsync(question, limit.Token);
+            var text = await answer.Content.ReadAsStringAsync(limit.Token);
             if (answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new Unavailable("Radarr odrzucił klucz API.", true);
             if (answer.StatusCode == HttpStatusCode.NotFound) throw new Unavailable($"Pod adresem {Address} nie ma Radarra w wersji 3 lub nowszej.", true);
             if ((int)answer.StatusCode is >= 500 or 408 or 429) throw new Unavailable($"Radarr zgłosił błąd {(int)answer.StatusCode}.");
@@ -129,7 +133,7 @@ public class RadarrPlugin : KinoraPlugin
         }
         catch (JsonException) { throw new Unavailable($"Pod adresem {Address} odpowiada coś innego niż Radarr."); }
         catch (HttpRequestException e) { throw new Unavailable($"Brak połączenia z {Address}: {e.Message}."); }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new Unavailable("Radarr nie odpowiedział na czas."); }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new Unavailable($"{Address} nie odpowiada. Sprawdź adres, port i zaporę na tamtym komputerze."); }
     }
 
     /// <summary>Radarr explains a refusal with a list of errors or with one message.</summary>

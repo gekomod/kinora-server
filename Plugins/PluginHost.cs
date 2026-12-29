@@ -115,7 +115,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             "telegram" => new { id = x.Id, name = "Powiadomienia Telegram", description = "Pisze w Telegramie o nowych filmach, oglądaniu i błędach serwera." },
             "miejsce" => new { id = x.Id, name = "Mało miejsca na dysku", description = "Ostrzega w Dzienniku, gdy na dysku z filmami lub danymi serwera zostaje mało miejsca." },
             "tydzien" => new { id = x.Id, name = "Podsumowanie tygodnia", description = "Raz w tygodniu pisze na Discord lub Telegram, co doszło i co oglądano." },
-            "odcinki" => new { id = x.Id, name = "Brakujące odcinki", description = "Raz dziennie porównuje seriale z TMDB i pisze, których odcinków brakuje." },
+            "odcinki" => new { id = x.Id, name = "Brakujące odcinki", description = "Raz dziennie porównuje seriale z TMDB i pokazuje, których odcinków brakuje. Z pluginem „Sonarr” od razu je pobierzesz." },
             "obejrzec" => new { id = x.Id, name = "Co obejrzeć", description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki." },
             "czolowki" => new { id = x.Id, name = "Pomiń czołówkę", description = "Znajduje czołówki seriali po powtarzającej się muzyce. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę”." },
             "radarr" => new { id = x.Id, name = "Radarr", description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera." },
@@ -506,6 +506,15 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         }
     }
 
+    async Task<string?> AskAsync(string id, string question, CancellationToken stop)
+    {
+        if (!_running.TryGetValue(id, out var run)) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(run.Stop.Token, stop);
+        limit.CancelAfter(TimeSpan.FromMinutes(2));
+        try { return await Task.Run(() => run.Plugin.OnAskedAsync(question, limit.Token)).WaitAsync(limit.Token); }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new PluginException($"Plugin {run.Info.Name} nie odpowiedział."); }
+    }
+
     async Task<int> LiveAsync() => (await identity.LiveSessionsAsync()).Count;
     Task<List<UserInfo>> UsersAsync() => identity.AccountsAsync();
 
@@ -571,6 +580,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public async Task<bool> IsAnyoneWatchingAsync() => (await host.LiveAsync()) > 0;
         public async Task<short[]> ReadAudioAsync(long mediaId, TimeSpan from, TimeSpan length, int samplesPerSecond, CancellationToken stop) => await PluginAudio.ReadAsync((await host.RowAsync(mediaId)).Path, from, length, samplesPerSecond, stop);
         public Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end) => host.SetIntroAsync(id, mediaId, start, end);
+        public Task<string?> AskPluginAsync(string plugin, string question, CancellationToken stop) => host.AskAsync(plugin, question, stop);
         public Task LogAsync(string title, string? detail, bool warning) => host.LogAsync(warning ? "warning" : "information", "plugins", title, $"{info.Name}{(detail == null ? "" : ": " + detail)}");
         public override string ToString() => id;
     }
