@@ -30,7 +30,7 @@ public class MojPlugin : KinoraPlugin
 
 W pluginie musi być dokładnie jedna klasa, która dziedziczy po `KinoraPlugin` i ma atrybut `[Plugin]`. Nazwa pluginu jest jego identyfikatorem: ta sama nazwa oznacza aktualizację. Najczęstsze `using` (`System`, `System.Linq`, `System.Net.Http.Json`, `Kinora.Plugins` i podobne) są dodane.
 
-Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs), [Brakujące odcinki](examples/plugins/odcinki/Plugin.cs), [Co obejrzeć](examples/plugins/obejrzec/Plugin.cs), [Pomiń czołówkę](examples/plugins/czolowki/Plugin.cs), [Radarr](examples/plugins/radarr/Plugin.cs), [Import użytkowników z Jellyfin](examples/plugins/jellyfin/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
+Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs), [Brakujące odcinki](examples/plugins/odcinki/Plugin.cs), [Co obejrzeć](examples/plugins/obejrzec/Plugin.cs), [Pomiń czołówkę](examples/plugins/czolowki/Plugin.cs), [Radarr](examples/plugins/radarr/Plugin.cs), [Sonarr](examples/plugins/sonarr/Plugin.cs), [Import użytkowników z Jellyfin](examples/plugins/jellyfin/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
 
 ## Co można nadpisać
 

@@ -119,6 +119,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             "obejrzec" => new { id = x.Id, name = "Co obejrzeć", description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki." },
             "czolowki" => new { id = x.Id, name = "Pomiń czołówkę", description = "Znajduje czołówki seriali po powtarzającej się muzyce. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę”." },
             "radarr" => new { id = x.Id, name = "Radarr", description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera." },
+            "sonarr" => new { id = x.Id, name = "Sonarr", description = "Po kliknięciu „Dodam” przy prośbie wysyła serial do Sonarra, który szuka wszystkich odcinków i je pobiera." },
             "jellyfin" => new { id = x.Id, name = "Import użytkowników z Jellyfin", description = "Przenosi konta i historię oglądania. Stare hasła działają dalej." },
             _ => new { id = x.Id, name = x.Id, description = "" } }), x.n));
 
