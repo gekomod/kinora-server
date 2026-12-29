@@ -22,6 +22,8 @@ sealed class TitleRequests(string connectionString, Database db, IServiceProvide
     static readonly HashSet<string> Decisions = ["new", "accepted", "rejected"];
     readonly SemaphoreSlim gate = new(1, 1);
     public event Action<TitleRequest>? Asked;
+    /// <summary>True: accepted, false: rejected.</summary>
+    public event Action<TitleRequest, bool>? Decided;
 
     /// <summary>A restored backup may come from before this table, so it is checked every time.</summary>
     async Task<SqliteConnection> ConnectAsync()
@@ -176,11 +178,17 @@ sealed class TitleRequests(string connectionString, Database db, IServiceProvide
     public async Task<bool> DecideAsync(long id, string? status)
     {
         if (status == null || !Decisions.Contains(status)) return false;
+        var all = await ListAsync();
+        var same = all.Find(q => q.Id == id) is { } one ? all.Where(q => q.TmdbId == one.TmdbId && q.Series == one.Series && q.Status != "done").ToList() : [];
         await using var c = await ConnectAsync();
-        return await Run(c, """
+        var changed = await Run(c, """
             UPDATE title_requests SET status=$s,changed_utc=$n WHERE status<>'done'
               AND (tmdb_id,series)=(SELECT tmdb_id,series FROM title_requests WHERE id=$i)
             """, ("$s", status), ("$n", Now), ("$i", id)) > 0;
+        // A second click on the same decision changes nothing, so nobody hears about it.
+        if (changed && status != "new" && same.Any(q => q.Status != status))
+            Decided?.Invoke(new(string.Join(", ", same.Select(q => q.User).Distinct()), same[0].Series ? "series" : "movie", same[0].Title, same[0].Year, same[0].Overview, same[0].Poster, same[0].TmdbId), status == "accepted");
+        return changed;
     }
 
     public void MapAdmin(WebApplication app)

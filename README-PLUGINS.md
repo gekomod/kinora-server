@@ -30,7 +30,7 @@ public class MojPlugin : KinoraPlugin
 
 W pluginie musi być dokładnie jedna klasa, która dziedziczy po `KinoraPlugin` i ma atrybut `[Plugin]`. Nazwa pluginu jest jego identyfikatorem: ta sama nazwa oznacza aktualizację. Najczęstsze `using` (`System`, `System.Linq`, `System.Net.Http.Json`, `Kinora.Plugins` i podobne) są dodane.
 
-Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs), [Brakujące odcinki](examples/plugins/odcinki/Plugin.cs), [Co obejrzeć](examples/plugins/obejrzec/Plugin.cs), [Pomiń czołówkę](examples/plugins/czolowki/Plugin.cs), [Import użytkowników z Jellyfin](examples/plugins/jellyfin/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
+Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), [Powiadomienia Telegram](examples/plugins/telegram/Plugin.cs), [Mało miejsca na dysku](examples/plugins/miejsce/Plugin.cs), [Podsumowanie tygodnia](examples/plugins/tydzien/Plugin.cs), [Brakujące odcinki](examples/plugins/odcinki/Plugin.cs), [Co obejrzeć](examples/plugins/obejrzec/Plugin.cs), [Pomiń czołówkę](examples/plugins/czolowki/Plugin.cs), [Radarr](examples/plugins/radarr/Plugin.cs), [Import użytkowników z Jellyfin](examples/plugins/jellyfin/Plugin.cs). Wszystkie typy: [PluginApi.cs](Plugins/PluginApi.cs).
 
 ## Co można nadpisać
 
@@ -41,6 +41,7 @@ Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), 
 | `OnMediaAddedAsync` | po skanowaniu, lista nowych filmów i odcinków. Plik przeniesiony lub o zmienionej nazwie też jest nowy |
 | `OnPlaybackStartedAsync`, `OnPlaybackStoppedAsync` | gdy aplikacja zgłosi początek i koniec. Nagle wyłączony telewizor może nie zgłosić końca |
 | `OnTitleRequestedAsync` | domownik poprosił w aplikacji o film lub serial. Od 0.6.78 |
+| `OnTitleDecidedAsync` | administrator kliknął „Dodam” (`accepted`) albo „Odrzuć”; raz dla tytułu, nawet gdy prosiło kilka osób. Od 0.6.80 |
 | `OnErrorAsync` | błąd serwera w Dzienniku |
 | `CheckPasswordAsync` | pierwsze logowanie na konto dodane przez ten plugin; ma 15 sekund i może działać równolegle z innymi. Od 0.6.68 |
 | `PageAsync` | nieobowiązkowa strona pluginu w panelu, opis niżej. Od 0.6.69 |

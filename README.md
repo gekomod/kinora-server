@@ -49,6 +49,15 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.80 — plugin „Radarr”
+
+- Nowy plugin „Radarr” (Pluginy → Dodaj plugin, domyślnie wyłączony): klikasz „Dodam” przy prośbie, a film od razu trafia do Radarra, który go szuka i pobiera. Wpisz adres i klucz API; folder i profil jakości są nieobowiązkowe.
+- Gdy Radarr nie odpowiada, film czeka i plugin ponawia próbę co 5 minut. Wynik widać w Dzienniku.
+- Radarr musi zapisywać filmy do folderu, który Kinora ma w bibliotece. Wtedy prośba zamyka się sama.
+- Radarr obsługuje tylko filmy, więc prośby o seriale działają jak dotąd. „Odrzuć” nie usuwa z Radarra filmu, który już tam trafił. Zgody sprzed włączenia pluginu nie są wysyłane.
+- „Pomiń czołówkę” ma na liście pluginów nazwę i opis.
+- Własny plugin: `OnTitleDecidedAsync`.
+
 ## KINORA Server 0.6.79 — „Pomiń czołówkę”
 
 - Nowy plugin „Pomiń czołówkę” (Pluginy → Dodaj plugin, domyślnie wyłączony) znajduje czołówki po muzyce, która powtarza się w odcinkach jednego sezonu. W odtwarzaczu pojawia się wtedy przycisk „Pomiń czołówkę”.

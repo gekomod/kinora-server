@@ -117,6 +117,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             "tydzien" => new { id = x.Id, name = "Podsumowanie tygodnia", description = "Raz w tygodniu pisze na Discord lub Telegram, co doszło i co oglądano." },
             "odcinki" => new { id = x.Id, name = "Brakujące odcinki", description = "Raz dziennie porównuje seriale z TMDB i pisze, których odcinków brakuje." },
             "obejrzec" => new { id = x.Id, name = "Co obejrzeć", description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki." },
+            "czolowki" => new { id = x.Id, name = "Pomiń czołówkę", description = "Znajduje czołówki seriali po powtarzającej się muzyce. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę”." },
+            "radarr" => new { id = x.Id, name = "Radarr", description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera." },
             "jellyfin" => new { id = x.Id, name = "Import użytkowników z Jellyfin", description = "Przenosi konta i historię oglądania. Stare hasła działają dalej." },
             _ => new { id = x.Id, name = x.Id, description = "" } }), x.n));
 
@@ -411,7 +413,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         {
             Directory.CreateDirectory(_root);
             foreach (var left in Directory.GetDirectories(_root, ".new-*")) Remove(left);
-            events.Written += OnLog; requests.Asked += OnRequest; identity.PlaybackChanged += OnPlayback; scans.Finished += OnScan; identity.CheckElsewhere = CheckPasswordAsync;
+            events.Written += OnLog; requests.Asked += OnRequest; requests.Decided += OnDecision; identity.PlaybackChanged += OnPlayback; scans.Finished += OnScan; identity.CheckElsewhere = CheckPasswordAsync;
             _known = (await MediaAsync()).Select(x => x.Path).ToHashSet();
             await _gate.WaitAsync(stop);
             try
@@ -445,7 +447,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         catch (Exception e) { logger.LogError(e, "Pluginy nie działają"); await events.WriteAsync("error", "server", "Pluginy nie działają", e.Message); }
         finally
         {
-            events.Written -= OnLog; requests.Asked -= OnRequest; identity.PlaybackChanged -= OnPlayback; scans.Finished -= OnScan; identity.CheckElsewhere = null;
+            events.Written -= OnLog; requests.Asked -= OnRequest; requests.Decided -= OnDecision; identity.PlaybackChanged -= OnPlayback; scans.Finished -= OnScan; identity.CheckElsewhere = null;
             await Task.WhenAll(_running.Keys.ToList().Select(StopPluginAsync));
         }
     }
@@ -457,6 +459,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     }
 
     void OnRequest(TitleRequest x) => Tell((p, stop) => p.OnTitleRequestedAsync(x, stop));
+    void OnDecision(TitleRequest x, bool accepted) => Tell((p, stop) => p.OnTitleDecidedAsync(x, accepted, stop));
 
     void OnPlayback(PlaybackChange x) => Background(async () =>
     {

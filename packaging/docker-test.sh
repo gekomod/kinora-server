@@ -51,6 +51,7 @@ mkdir "$media/Film Nowy (2022)"; cp "$media/Film Testowy (2020)/Film Testowy (20
 post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 3
 rm -r "$media/Film Nowy (2022)"; post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 2
 python3 "$(dirname "$0")/docker-test-requests.py" $url tester smoke-test-password 18799 "$media"
+python3 "$(dirname "$0")/docker-test-radarr.py" $url tester smoke-test-password 18799 18798 tmdb.test
 rm -r "$media/Film Proszony (2023)"; post /api/v1/admin/library-watch '{"seconds":10}'; echo; until_items 2
 mkdir "$media.schowek"; mv "$media"/* "$media.schowek/"; post /api/v1/admin/library-watch '{"seconds":10}' >/dev/null; post "/api/v1/libraries/$id/scan" '{}' >/dev/null; sleep 25
 [ "$(items)" = 2 ] || { echo "Odłączony dysk skasował bibliotekę"; exit 1; }
