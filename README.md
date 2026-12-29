@@ -49,6 +49,12 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.81 — plugin „Sonarr”
+
+- Nowy plugin „Sonarr” (Pluginy → Dodaj plugin, domyślnie wyłączony) robi dla seriali to samo, co „Radarr” dla filmów: klikasz „Dodam” przy prośbie, a Sonarr szuka odcinków i je pobiera. Oba pluginy mogą działać razem.
+- Sonarr pobiera wszystkie sezony, więc sprawdź, czy masz dość miejsca. Zakres zmienisz potem w Sonarrze.
+- Wymaga Sonarra 4 i klucza TMDB. Sonarr musi zapisywać do folderu, który Kinora ma w bibliotece. Prośba zamyka się po pierwszym odcinku.
+
 ## KINORA Server 0.6.80 — plugin „Radarr”
 
 - Nowy plugin „Radarr” (Pluginy → Dodaj plugin, domyślnie wyłączony): klikasz „Dodam” przy prośbie, a film od razu trafia do Radarra, który go szuka i pobiera. Wpisz adres i klucz API; folder i profil jakości są nieobowiązkowe.
