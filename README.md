@@ -1,5 +1,7 @@
 # KINORA Server
 
+<a href="https://homeserver.page"><img src="https://homeserver.page/badges/dark.png" alt="Featured on homeserver.page" height="54"></a>
+
 Domowy serwer filmów i seriali z panelem w przeglądarce. Łączą się z nim aplikacje [Kinora](https://github.com/gekomod/kinora) (Android, Samsung, LG, Windows, Switch). .NET 10, baza SQLite, opisy i okładki z TMDB.
 
 ## Docker
