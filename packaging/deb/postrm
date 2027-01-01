@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+case "$1" in
+  purge)
+    rm -f /etc/systemd/system/multi-user.target.wants/kinora.service
+    rm -rf /opt/kinora/rollback
+    rmdir /opt/kinora 2>/dev/null || true
+    # Baza z kontami i historią: nie usuwamy jej za administratora.
+    if [ -d /var/lib/kinora ]; then echo "Dane zostały w /var/lib/kinora. Jeśli ich nie potrzebujesz, usuń ten folder."; fi ;;
+esac
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi

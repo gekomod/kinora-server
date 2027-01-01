@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+# Przy aktualizacji serwer działa dalej, a postinst uruchamia go ponownie.
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then systemctl stop kinora.service || true; fi

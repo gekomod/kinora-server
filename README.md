@@ -27,7 +27,23 @@ Filmy w przeglądarce: `http://IP_SERWERA:8787/app`. Zobacz [Oglądanie w przegl
 
 Obraz buduje GitHub Actions po każdej zmianie w gałęzi `main` i co tydzień, żeby FFmpeg był aktualny (znaczniki `latest` i numer wersji).
 
-## Bez Dockera
+## Debian i Ubuntu (pakiet .deb)
+
+Pobierz pakiet z [wydań](https://github.com/gekomod/kinora-server/releases/latest): `Kinora-server-WERSJA.deb`, a dla ARM `Kinora-server-WERSJA-arm64.deb`. Potem w folderze z pobranym plikiem:
+
+```bash
+sudo apt install ./Kinora-server-WERSJA.deb
+```
+
+Serwer uruchamia się sam, także po restarcie komputera. Panel: `http://IP_SERWERA:8787`.
+
+- **Aktualizacja:** zainstaluj nowszy pakiet albo użyj panelu (Aktualizacje). Po aktualizacji z panelu `apt` nadal pokazuje numer zainstalowanego pakietu.
+- **Filmy** musi móc czytać użytkownik `kinora`.
+- **Ustawienia** (np. `KINORA_LISTEN`) wpisz w `/etc/kinora/kinora.env`.
+- **Usunięcie:** `sudo apt remove kinora-server`. Baza zostaje w `/var/lib/kinora`, także po `purge`.
+- Pakiet można zainstalować na serwerze postawionym przez `install-debian.sh`; dane zostają.
+
+## Bez Dockera, z kodu
 
 ```bash
 dotnet publish -c Release -r linux-x64 -o publish/linux-x64
@@ -50,6 +66,10 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Pliku, którego przeglądarka nie zagra (np. dźwięk DTS, a w wielu przeglądarkach też HEVC), nie trzeba zmieniać: serwer przetworzy go w trakcie oglądania. Musi mieć FFmpeg.
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
+
+## KINORA Server 0.6.84 — pakiet .deb
+
+- Do każdego wydania dochodzi pakiet dla Debiana i Ubuntu: `Kinora-server-WERSJA.deb` (amd64) i `Kinora-server-WERSJA-arm64.deb`. Instaluje serwer, usługę systemd i potrzebne programy.
 
 ## KINORA Server 0.6.83 — folder i jakość z listy
 

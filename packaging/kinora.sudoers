@@ -1,0 +1,1 @@
+kinora ALL=(root) NOPASSWD: /usr/lib/kinora/kinora-storage-helper *, /usr/lib/kinora/kinora-update-helper *
