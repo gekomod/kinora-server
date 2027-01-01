@@ -7,7 +7,7 @@
 <title>Kinora – Panel administracyjny</title>
 <link rel="icon" href="/assets/kinora-mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=659">
+<link rel="stylesheet" href="/assets/app.css?v=660">
 <script>document.documentElement.dataset.theme=localStorage.getItem('kinora_theme')||'violet'</script>
 </head>
 <body>
@@ -395,6 +395,7 @@
 <dialog id="plConfig" class="dialog small" aria-labelledby="plcTitle"><form class="dialog-body stack" id="plcForm">
   <div class="row between"><h2 class="h" id="plcTitle"></h2><button type="button" class="pill" data-close>Zamknij</button></div>
   <div id="plcFields"></div>
+  <p id="plcHint" class="muted small pre" role="status"></p>
   <p id="plcMsg" class="err pre" role="alert"></p>
   <div class="row end"><button class="pill main" type="submit">Zapisz</button></div>
 </form></dialog>
@@ -404,6 +405,6 @@
   <div id="foList" class="folder-list"></div>
   <button class="pill main" id="foSelect">Wybierz ten folder</button>
 </div></dialog>
-<script src="/assets/app.js?v=662"></script>
+<script src="/assets/app.js?v=663"></script>
 </body>
 </html>

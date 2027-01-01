@@ -291,10 +291,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         {
             var info = State(Existing(id))?.Info ?? throw new PluginException("Najpierw włącz plugin.");
             var choice = await ChoiceAsync(id);
-            var settings = new Dictionary<string, string>(choice.Settings);
-            foreach (var s in info.Settings)
-                if (values.TryGetValue(s.Key, out var v) && v != null && !(s.Kind == "secret" && v == "")) settings[s.Key] = v.Length <= 4000 ? v.Trim() : throw new PluginException($"Za długa wartość: {s.Label}.");
-            await SaveChoiceAsync(id, choice with { Settings = settings });
+            await SaveChoiceAsync(id, choice with { Settings = Merge(info, choice.Settings, values) });
             if (!choice.Enabled) return null;
             await StopPluginAsync(id);
             _errors.TryRemove(id, out _);
@@ -302,6 +299,43 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             return _errors.GetValueOrDefault(id);
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>What the form holds on top of what is saved. An empty secret means the saved one.</summary>
+    static Dictionary<string, string> Merge(PluginInfo info, Dictionary<string, string> saved, Dictionary<string, string?> values)
+    {
+        var settings = new Dictionary<string, string>(saved);
+        foreach (var s in info.Settings)
+            if (values.TryGetValue(s.Key, out var v) && v != null && !(s.Kind == "secret" && v == "")) settings[s.Key] = v.Length <= 4000 ? v.Trim() : throw new PluginException($"Za długa wartość: {s.Label}.");
+        return settings;
+    }
+
+    /// <summary>Lists for the settings form. Only for a plugin that is turned on: before that none of its code may run. It may still be one that did not start, for example without an address.</summary>
+    public async Task<object> ChoicesAsync(string id, Dictionary<string, string?> values, CancellationToken cancel)
+    {
+        PluginInfo info;
+        PluginContext context;
+        KinoraPlugin plugin;
+        await _gate.WaitAsync(cancel);
+        try
+        {
+            var (folder, choice) = (Existing(id), await ChoiceAsync(id));
+            if (!choice.Enabled) throw new PluginException("Włącz plugin, aby wybierać z listy.");
+            info = State(folder)?.Info is { } built && File.Exists(Path.Combine(folder, built.File)) ? built : throw new PluginException("Ten plugin nie jest zbudowany.");
+            (context, plugin) = Create(folder, info, await ApiAsync(id, info, Merge(info, choice.Settings, values)));
+        }
+        catch (Exception e) when (e is not (PluginException or OperationCanceledException)) { throw new PluginException("Nie udało się utworzyć pluginu: " + (e.InnerException ?? e).Message); }
+        finally { _gate.Release(); }
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(TimeSpan.FromSeconds(25));
+        try
+        {
+            var lists = new Dictionary<string, IReadOnlyList<string>>();
+            foreach (var s in info.Settings.Where(s => s.Kind == "choice")) lists[s.Key] = await Task.Run(() => plugin.ChoicesAsync(s.Key, limit.Token)).WaitAsync(limit.Token);
+            return new { lists };
+        }
+        catch (Exception e) { throw new PluginException(e is OperationCanceledException ? "Plugin nie podał list w ciągu 25 sekund." : e.Message); }
+        finally { context.Unload(); }
     }
 
     public async Task DeleteAsync(string id)
@@ -321,6 +355,21 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     }
 
     // --- running ---
+    async Task<Api> ApiAsync(string id, PluginInfo info, Dictionary<string, string> settings) =>
+        new(this, id, Path.Combine(_root, id, "data"), info, settings, await db.GetSettingAsync("server_name") ?? "KINORA Server", clients.CreateClient("plugins"));
+
+    static (PluginContext Context, KinoraPlugin Plugin) Create(string folder, PluginInfo info, IKinora api)
+    {
+        var context = new PluginContext(folder);
+        try
+        {
+            var plugin = (KinoraPlugin)(Activator.CreateInstance(context.LoadFile(Path.Combine(folder, info.File)).GetType(info.Type, true)!) ?? throw new PluginException("Nie udało się utworzyć pluginu."));
+            plugin.Kinora = api;
+            return (context, plugin);
+        }
+        catch { context.Unload(); throw; }
+    }
+
     async Task StartPluginAsync(string id)
     {
         var folder = Path.Combine(_root, id);
@@ -337,14 +386,12 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             Directory.CreateDirectory(Path.Combine(folder, "data"));
             // Stays for a while: when the server dies now, the next start leaves this plugin off.
             await File.WriteAllTextAsync(Path.Combine(folder, Marker), Launching);
-            var api = new Api(this, id, Path.Combine(folder, "data"), info, (await ChoiceAsync(id)).Settings, await db.GetSettingAsync("server_name") ?? "KINORA Server", clients.CreateClient("plugins"));
+            var api = await ApiAsync(id, info, (await ChoiceAsync(id)).Settings);
             run = await Task.Run(async () =>
             {
-                var context = new PluginContext(folder);
+                var (context, plugin) = Create(folder, info, api);
                 try
                 {
-                    var plugin = (KinoraPlugin)(Activator.CreateInstance(context.LoadFile(Path.Combine(folder, info.File)).GetType(info.Type, true)!) ?? throw new PluginException("Nie udało się utworzyć pluginu."));
-                    plugin.Kinora = api;
                     await plugin.StartAsync(stopping.Token);
                     return new Running(id, info, plugin, context, stopping);
                 }
@@ -609,6 +656,7 @@ static class PluginAdmin
         api.MapPost("/{id}/update", (string id, CancellationToken cancel) => Try(() => host.UpdateAsync(id, cancel)));
         api.MapPut("/{id}/enabled", (string id, SetEnabledRequest r) => Try(async () => new { error = await host.EnableAsync(id, r.Enabled) }));
         api.MapPut("/{id}/settings", (string id, Dictionary<string, string?> r) => Try(async () => new { error = await host.ConfigureAsync(id, r) }));
+        api.MapPost("/{id}/choices", (string id, Dictionary<string, string?> r, CancellationToken cancel) => Try(() => host.ChoicesAsync(id, r, cancel)));
         api.MapPost("/{id}/page", (string id, PageBody r, CancellationToken cancel) => Try(() => host.PageAsync(id, new(r.Action ?? "", r.Values ?? []), cancel)));
         api.MapDelete("/{id}", (string id) => Try(async () => { await host.DeleteAsync(id); return new { status = "deleted" }; }));
     }

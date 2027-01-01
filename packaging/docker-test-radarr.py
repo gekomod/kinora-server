@@ -72,6 +72,7 @@ def person(name):
 
 plugins = "/api/v1/admin/plugins"
 log = lambda: [f"{e['title']}: {e['detail']}" for e in call("GET", "/api/v1/admin/events?limit=50&category=plugins", None, admin)[1]["items"]]
+lists = lambda **s: call("POST", f"{plugins}/radarr/choices", s, admin)[1]
 save = lambda **s: call("PUT", f"{plugins}/radarr/settings", s, admin)[1]["error"]
 added = lambda: [b for m, p, b in calls if (m, p) == ("POST", "movie")]
 searched = lambda: [b for m, p, b in calls if (m, p) == ("POST", "command")]
@@ -85,9 +86,14 @@ try:
     example = next(e for e in call("GET", plugins, None, admin)[1]["examples"] if e["id"] == "czolowki")
     assert example["name"] == "Pomiń czołówkę", example
     assert call("POST", f"{plugins}/examples/radarr", {}, admin)[1]["id"] == "radarr"
+    assert "Włącz plugin" in lists()["error"], "wyłączony plugin nie ma prawa działać"
     assert "Wpisz adres" in call("PUT", f"{plugins}/radarr/enabled", {"enabled": True}, admin)[1]["error"]
     # Złe ustawienia widać od razu przy zapisie.
     good = f"http://{host}:{radarr_port}/"
+    # Listy folderów i profili działają przed zapisem: z tym, co wpisano w formularzu.
+    assert "Wpisz adres" in lists()["error"] and "klucz" in lists(url=good, key="zly")["error"]
+    assert lists(url=good, key=KEY) == {"lists": {"folder": ["/filmy/", "/bajki"], "profile": ["Any", "HD-1080p"]}}, lists(url=good, key=KEY)
+    assert "Wpisz adres" in lists()["error"], "samo pytanie o listy niczego nie zapisuje"
     assert "postać" in save(url="radarr", key=KEY)
     assert "Brak połączenia" in save(url=f"http://{host}:1")
     state["hang"] = True
@@ -97,6 +103,7 @@ try:
     assert "/filmy/, /bajki" in save(key=KEY, folder="/nie-ma")
     assert "HD-1080p" in save(folder="/bajki/", profile="4K")
     assert save(profile="hd-1080P") is None, log()
+    assert "lists" in lists(url=good, key=""), "pusty klucz oznacza zapisany"
 
     assert "klucz" in save(key="zly") and save(key=KEY) is None, "zły klucz ma być widoczny także po udanym połączeniu"
     state["hang"] = True

@@ -612,12 +612,29 @@ actions('#plList', {
   remove: async (d, b) => { const p = plugs[d.i]; if (!await ask(`Usunąć „${p.name}” razem z jego ustawieniami i danymi?`, 'Usuń')) return; await run(b, () => del(plugUrl(p)), 'Plugin usunięty.'); load(true); },
   config: d => {
     const p = plugs[d.i]; $('#plcTitle').textContent = p.name; $('#plcMsg').textContent = ''; $('#plcForm').dataset.id = p.id;
-    $('#plcFields').innerHTML = p.settings.map(s => `<label class="line"><span>${esc(s.label)}${s.help ? `<small class="muted">${esc(s.help)}</small>` : ''}</span>${s.kind === 'switch' ? `<input type="checkbox" data-key="${esc(s.key)}" ${s.value === 'true' ? 'checked' : ''}>` : `<input data-key="${esc(s.key)}" type="${s.kind === 'secret' ? 'password' : s.kind === 'number' ? 'number' : 'text'}" ${s.kind === 'number' ? 'step="any"' : ''} autocomplete="${s.kind === 'secret' ? 'new-password' : 'off'}" value="${esc(s.value)}" placeholder="${s.saved ? 'Zapisane. Zostaw puste, aby nie zmieniać' : ''}">`}</label>`).join('');
-    $('#plConfig').showModal();
+    $('#plcFields').innerHTML = p.settings.map(s => `<label class="line"><span>${esc(s.label)}${s.help ? `<small class="muted">${esc(s.help)}</small>` : ''}</span>${s.kind === 'switch' ? `<input type="checkbox" data-key="${esc(s.key)}" ${s.value === 'true' ? 'checked' : ''}>` : s.kind === 'choice' ? `<select data-key="${esc(s.key)}">${plugOptions([], s.value)}</select>` : `<input data-key="${esc(s.key)}" type="${s.kind === 'secret' ? 'password' : s.kind === 'number' ? 'number' : 'text'}" ${s.kind === 'number' ? 'step="any"' : ''} autocomplete="${s.kind === 'secret' ? 'new-password' : 'off'}" value="${esc(s.value)}" placeholder="${s.saved ? 'Zapisane. Zostaw puste, aby nie zmieniać' : ''}">`}</label>`).join('');
+    $('#plConfig').showModal(); plugLists();
   }
 });
+const plugValues = () => Object.fromEntries([...document.querySelectorAll('#plcFields [data-key]')].map(x => [x.dataset.key, x.type === 'checkbox' ? String(x.checked) : x.value]));
+/* A value typed in an older version may differ in case or in the slash at the end. One that is not on the list stays visible. */
+function plugOptions(list, value) {
+  const bare = x => x.trim().replace(/[\\/]+$/, '').toLowerCase(), now = value && list.find(x => bare(x) === bare(value));
+  return `<option value="">Pierwszy z listy${list.length ? ` (${esc(list[0])})` : ''}</option>` + (value && !now ? `<option selected value="${esc(value)}">${esc(value)}${list.length ? ' – nie ma na liście' : ''}</option>` : '') + list.map(x => `<option value="${esc(x)}" ${x === now ? 'selected' : ''}>${esc(x)}</option>`).join('');
+}
+let plugAsk = 0;
+/* Asks with what is typed now, so the lists are there before the first save. */
+async function plugLists() {
+  const mine = ++plugAsk, hint = $('#plcHint'), fields = [...document.querySelectorAll('#plcFields select')]; hint.textContent = ''; if (!fields.length) return;
+  hint.textContent = 'Wczytywanie list…';
+  let lists = {}, text = '';
+  try { lists = (await post('/admin/plugins/' + encodeURIComponent($('#plcForm').dataset.id) + '/choices', plugValues())).lists; } catch (x) { text = 'Listy są niedostępne: ' + x.message; }
+  if (mine !== plugAsk) return;
+  hint.textContent = text; fields.forEach(f => { f.innerHTML = plugOptions(lists[f.dataset.key] || [], f.value); });
+}
+$('#plcFields').addEventListener('change', e => { if (e.target.tagName !== 'SELECT') plugLists(); });
 $('#plcForm').onsubmit = async e => {
-  e.preventDefault(); const b = e.submitter, body = {}; document.querySelectorAll('#plcFields [data-key]').forEach(x => { body[x.dataset.key] = x.type === 'checkbox' ? String(x.checked) : x.value; });
+  e.preventDefault(); const b = e.submitter, body = plugValues();
   b.disabled = true; $('#plcMsg').textContent = '';
   try { const r = await api('/admin/plugins/' + encodeURIComponent(e.target.dataset.id) + '/settings', { method: 'PUT', body }); if (r.error) $('#plcMsg').textContent = r.error; else { $('#plConfig').close(); notice('Zapisano.'); } }
   catch (x) { $('#plcMsg').textContent = x.message; } finally { b.disabled = false; load(true); }

@@ -11,7 +11,8 @@ public sealed class PluginAttribute(string name, string version) : Attribute
     public string Description { get; set; } = "";
 }
 
-public enum SettingKind { Text, Secret, Number, Switch }
+/// <summary>Choice: a list filled by ChoicesAsync. Empty stands for the first item of the list.</summary>
+public enum SettingKind { Text, Secret, Number, Switch, Choice }
 
 /// <summary>One field of the settings form in the panel. A switch holds "true" or "false".</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
@@ -103,5 +104,8 @@ public abstract class KinoraPlugin
     public virtual Task<string> PageAsync(PageRequest request, CancellationToken stop) => Task.FromResult("");
     /// <summary>Another plugin asks through AskPluginAsync. The text of an exception goes back to it. May run at the same time as other calls.</summary>
     public virtual Task<string> OnAskedAsync(string question, CancellationToken stop) => Task.FromResult("");
+    /// <summary>The list for a setting of the kind Choice. Asked while the settings are open, on a separate copy of the plugin: StartAsync has not run,
+    /// and Kinora.Setting returns what is typed in the form, even if not saved yet. The panel shows the text of an exception. All lists together have 25 seconds.</summary>
+    public virtual Task<IReadOnlyList<string>> ChoicesAsync(string key, CancellationToken stop) => Task.FromResult<IReadOnlyList<string>>([]);
     public virtual Task OnTimerAsync(CancellationToken stop) => Task.CompletedTask;
 }

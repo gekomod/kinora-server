@@ -73,6 +73,7 @@ def person(name):
 
 plugins = "/api/v1/admin/plugins"
 log = lambda: [f"{e['title']}: {e['detail']}" for e in call("GET", "/api/v1/admin/events?limit=50&category=plugins", None, admin)[1]["items"]]
+lists = lambda **s: call("POST", f"{plugins}/sonarr/choices", s, admin)[1]
 save = lambda **s: call("PUT", f"{plugins}/sonarr/settings", s, admin)[1]["error"]
 added = lambda: [b for m, p, b in calls if (m, p) == ("POST", "series")]
 searched = lambda: [b for m, p, b in calls if (m, p) == ("POST", "command")]
@@ -84,9 +85,14 @@ call("PUT", "/api/v1/settings", {"tmdbApiKey": "test"}, admin)
 try:
     ann, bob = map(person, names)
     assert call("POST", f"{plugins}/examples/sonarr", {}, admin)[1]["id"] == "sonarr"
+    assert "Włącz plugin" in lists()["error"], "wyłączony plugin nie ma prawa działać"
     assert "Wpisz adres" in call("PUT", f"{plugins}/sonarr/enabled", {"enabled": True}, admin)[1]["error"]
     # Złe ustawienia widać od razu przy zapisie.
     good = f"http://{host}:{sonarr_port}/"
+    # Listy folderów i profili działają przed zapisem: z tym, co wpisano w formularzu.
+    assert "Wpisz adres" in lists()["error"] and "klucz" in lists(url=good, key="zly")["error"]
+    assert lists(url=good, key=KEY) == {"lists": {"folder": ["/seriale/", "/bajki"], "profile": ["Any", "HD-1080p"]}}, lists(url=good, key=KEY)
+    assert "Wpisz adres" in lists()["error"], "samo pytanie o listy niczego nie zapisuje"
     assert "postać" in save(url="sonarr", key=KEY)
     assert "Brak połączenia" in save(url=f"http://{host}:1")
     state["hang"] = True
@@ -96,6 +102,7 @@ try:
     assert "/seriale/, /bajki" in save(key=KEY, folder="/nie-ma")
     assert "HD-1080p" in save(folder="/bajki/", profile="4K")
     assert save(profile="hd-1080P") is None, log()
+    assert "lists" in lists(url=good, key=""), "pusty klucz oznacza zapisany"
 
     assert "klucz" in save(key="zly") and save(key=KEY) is None, "zły klucz ma być widoczny także po udanym połączeniu"
     state["hang"] = True
