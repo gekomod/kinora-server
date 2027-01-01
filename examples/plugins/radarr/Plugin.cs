@@ -3,11 +3,11 @@
 using System.Net;
 using System.Text.Json;
 
-[Plugin("Radarr", "1.1", Author = "gekomod", Description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera. Seriali Radarr nie obsługuje.")]
+[Plugin("Radarr", "1.2", Author = "gekomod", Description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera. Seriali Radarr nie obsługuje.")]
 [Setting("url", "Adres Radarra", Help = "Na przykład http://192.168.1.10:7878. Gdy Kinora działa w Dockerze, „localhost” oznacza jej kontener, więc wpisz adres komputera.")]
 [Setting("key", "Klucz API", Kind = SettingKind.Secret, Help = "Radarr: Settings → General → API Key.")]
-[Setting("folder", "Folder na filmy", Help = "Tak jak w Radarrze: Settings → Media Management → Root Folders. Puste: pierwszy z listy. Kinora musi mieć ten sam folder w bibliotece.")]
-[Setting("profile", "Profil jakości", Help = "Nazwa z Radarra: Settings → Profiles. Puste: pierwszy z listy.")]
+[Setting("folder", "Folder na filmy", Kind = SettingKind.Choice, Help = "Lista z Radarra: Settings → Media Management → Root Folders. Kinora musi mieć ten sam folder w bibliotece.")]
+[Setting("profile", "Profil jakości", Kind = SettingKind.Choice, Help = "W jakiej jakości pobierać. Lista z Radarra: Settings → Profiles.")]
 public class RadarrPlugin : KinoraPlugin
 {
     sealed record Film(int TmdbId, string Title, int? Year) { public string Name => Year is { } year ? $"{Title} ({year})" : Title; }
@@ -24,10 +24,22 @@ public class RadarrPlugin : KinoraPlugin
     /// <summary>Only for films that could not be sent. Without them it asks nobody.</summary>
     public override TimeSpan? Every => TimeSpan.FromMinutes(5);
 
-    public override async Task StartAsync(CancellationToken stop)
+    void CheckAddress()
     {
         if (Address == "" || Kinora.Setting("key").Trim() == "") throw new Exception("Wpisz adres Radarra i klucz API.");
         if (!Uri.TryCreate(Address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new Exception("Adres Radarra ma postać http://192.168.1.10:7878.");
+    }
+
+    /// <summary>Lists for the settings form.</summary>
+    public override async Task<IReadOnlyList<string>> ChoicesAsync(string key, CancellationToken stop)
+    {
+        CheckAddress();
+        return key == "folder" ? await FoldersAsync(stop) : (await ProfilesAsync(stop)).ConvertAll(p => p.Name);
+    }
+
+    public override async Task StartAsync(CancellationToken stop)
+    {
+        CheckAddress();
         try { if (File.Exists(WaitingFile)) _waiting = JsonSerializer.Deserialize<List<Film>>(await File.ReadAllTextAsync(WaitingFile, stop)) ?? []; }
         catch (JsonException) { /* cut off by a power failure */ }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -95,11 +107,15 @@ public class RadarrPlugin : KinoraPlugin
         return "dodano, trwa wyszukiwanie.";
     }
 
+    async Task<List<string>> FoldersAsync(CancellationToken stop) =>
+        (await CallAsync(HttpMethod.Get, "rootfolder", null, stop)).EnumerateArray().Select(f => f.GetProperty("path").GetString() ?? "").ToList();
+    async Task<List<(int Id, string Name)>> ProfilesAsync(CancellationToken stop) =>
+        (await CallAsync(HttpMethod.Get, "qualityprofile", null, stop)).EnumerateArray().Select(p => (Id: p.GetProperty("id").GetInt32(), Name: p.GetProperty("name").GetString() ?? "")).ToList();
+
     /// <summary>The folder and quality profile from the settings, as Radarr knows them.</summary>
     async Task<(string Folder, int Profile)> TargetAsync(CancellationToken stop)
     {
-        var folders = (await CallAsync(HttpMethod.Get, "rootfolder", null, stop)).EnumerateArray().Select(f => f.GetProperty("path").GetString() ?? "").ToList();
-        var profiles = (await CallAsync(HttpMethod.Get, "qualityprofile", null, stop)).EnumerateArray().Select(p => (Id: p.GetProperty("id").GetInt32(), Name: p.GetProperty("name").GetString() ?? "")).ToList();
+        var (folders, profiles) = (await FoldersAsync(stop), await ProfilesAsync(stop));
         if (folders.Count == 0) throw new Refused("Radarr nie ma folderu na filmy. Dodaj go w Radarrze: Settings → Media Management → Root Folders.");
         if (profiles.Count == 0) throw new Refused("Radarr nie ma profilu jakości. Dodaj go w Radarrze: Settings → Profiles.");
         static string Bare(string path) => path.Trim().TrimEnd('/', '\\');

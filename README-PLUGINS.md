@@ -46,13 +46,14 @@ Pełne przykłady: [Powiadomienia Discord](examples/plugins/discord/Plugin.cs), 
 | `CheckPasswordAsync` | pierwsze logowanie na konto dodane przez ten plugin; ma 15 sekund i może działać równolegle z innymi. Od 0.6.68 |
 | `OnAskedAsync` | inny plugin pyta przez `AskPluginAsync`; odpowiedź to tekst, np. JSON. Od 0.6.82 |
 | `PageAsync` | nieobowiązkowa strona pluginu w panelu, opis niżej. Od 0.6.69 |
+| `ChoicesAsync` | lista do pola `SettingKind.Choice`, gdy ktoś otworzy ustawienia. `Setting` zwraca wtedy to, co wpisano w formularzu, a `StartAsync` tej kopii nie działa. Od 0.6.83 |
 | `OnTimerAsync` | co `Every`, najczęściej co 10 sekund |
 
 Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa dalej. Długie prace przerywaj, gdy `stop` zostanie anulowany.
 
 ## Co daje `Kinora`
 
-- `Setting("klucz")`, `IsOn("klucz")` – ustawienia z panelu. Rodzaje pól: `Text`, `Secret`, `Number`, `Switch`.
+- `Setting("klucz")`, `IsOn("klucz")` – ustawienia z panelu. Rodzaje pól: `Text`, `Secret`, `Number`, `Switch`, a od 0.6.83 `Choice`: lista z `ChoicesAsync`, puste oznacza pierwszą pozycję.
 - `GetMediaAsync()` – filmy i odcinki w bibliotece. `Added` to data pliku, a nie dodania do biblioteki.
 - `GetWatchedAsync("login")` – numery obejrzanych filmów i odcinków; bez loginu: obejrzanych przez kogokolwiek. Od 0.6.65.
 - `GetUsersAsync()` – konta: login, nazwa, czy czeka na pierwsze logowanie. Od 0.6.69.

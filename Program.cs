@@ -658,7 +658,7 @@ static class AdminRoutes{
   if(Under("/api/v1/admin/backups/"))return true;
   if(HttpMethods.IsGet(method)||HttpMethods.IsHead(method))return false;
   if(Under("/api/v1/admin/updates/"))return true;
-  return Under("/api/v1/admin/plugins/")&&!(HttpMethods.IsPut(method)&&Ends("/settings"))&&!(HttpMethods.IsPost(method)&&Ends("/page"));
+  return Under("/api/v1/admin/plugins/")&&!(HttpMethods.IsPut(method)&&Ends("/settings"))&&!(HttpMethods.IsPost(method)&&(Ends("/page")||Ends("/choices")));
  }
  /// <summary>The account that a change to a user, a signed-in device or an API key concerns.</summary>
  public static async Task<long?>TargetAsync(IdentityActivityStore identity,HttpRequest r){

@@ -51,6 +51,11 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.83 — folder i jakość z listy
+
+- W ustawieniach pluginów „Radarr” i „Sonarr” folder i profil jakości wybierasz z listy, zamiast przepisywać nazwę. Lista pojawia się po włączeniu pluginu i wpisaniu adresu oraz klucza API, jeszcze przed zapisaniem.
+- Własny plugin też może mieć takie pole: `SettingKind.Choice`, `ChoicesAsync`.
+
 ## KINORA Server 0.6.82 — strona „Brakujące odcinki”
 
 - Plugin „Brakujące odcinki” ma własną stronę z listą braków i przyciskiem „Sprawdź teraz”.
