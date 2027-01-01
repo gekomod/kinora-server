@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+id kinora >/dev/null 2>&1 || useradd --system --user-group --home-dir /var/lib/kinora --shell /usr/sbin/nologin kinora
+install -d -o kinora -g kinora /var/lib/kinora
+
+# install-debian.sh zostawia własną kopię usługi, która zasłaniałaby tę z pakietu. Zmienionej przez administratora nie ruszamy.
+old=/etc/systemd/system/kinora.service
+moved=""
+if [ -f "$old" ] && [ ! -L "$old" ] && cmp -s "$old" /usr/lib/systemd/system/kinora.service; then rm -f "$old"; moved=1; fi
+
+# Przy aktualizacji zostaje wybór administratora, który wyłączył usługę.
+if [ -z "$2" ]; then systemctl enable kinora.service
+elif [ -n "$moved" ] && [ -L /etc/systemd/system/multi-user.target.wants/kinora.service ]; then systemctl reenable kinora.service; fi
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  if systemctl is-enabled --quiet kinora.service; then systemctl restart kinora.service || echo "Usługa kinora nie wystartowała. Sprawdź: journalctl -u kinora" >&2; fi
+fi
+[ -n "$2" ] || echo "KINORA działa pod adresem http://IP_SERWERA:8787"

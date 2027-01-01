@@ -12,8 +12,7 @@ sudo apt-get install -y sudo cifs-utils nfs-common unzip curl file
 sudo install -d -o root -g root -m 0755 /usr/lib/kinora /mnt/kinora
 sudo install -o root -g root -m 0755 packaging/kinora-storage-helper /usr/lib/kinora/kinora-storage-helper
 sudo install -o root -g root -m 0755 packaging/kinora-update-helper /usr/lib/kinora/kinora-update-helper
-printf 'kinora ALL=(root) NOPASSWD: /usr/lib/kinora/kinora-storage-helper *, /usr/lib/kinora/kinora-update-helper *\n' | sudo tee /etc/sudoers.d/kinora-storage >/dev/null
-sudo chmod 0440 /etc/sudoers.d/kinora-storage
+sudo install -o root -g root -m 0440 packaging/kinora.sudoers /etc/sudoers.d/kinora-storage
 sudo visudo -cf /etc/sudoers.d/kinora-storage
 sudo install -m 0755 "$BIN" /opt/kinora/kinora-server
 sudo install -m 0644 packaging/kinora.service /etc/systemd/system/kinora.service

@@ -1,13 +1,15 @@
 name: Release
-# Nowy numer wersji w KINORA.Server.csproj tworzy wydanie: paczki dla panelu (Aktualizacje) i manifest latest.json.
+# Nowy numer wersji w KINORA.Server.csproj tworzy wydanie: paczki dla panelu (Aktualizacje), manifest latest.json i pakiety .deb. Przy zmianie pakowania w PR tylko buduje i testuje.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths: [KINORA.Server.csproj]
+  pull_request:
+    paths: [KINORA.Server.csproj, install-debian.sh, 'packaging/*deb*', 'packaging/deb/**', 'packaging/kinora*', .github/workflows/release.yml]
 permissions:
   contents: write
-concurrency: release
+concurrency: release-${{ github.ref }}
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -34,13 +36,17 @@ jobs:
             notes="$(awk '/^## KINORA Server/ { if (seen++) exit; sub(/^## /, ""); print }' README.md)"
             jq -n --arg v "$version" --arg s "$sha" --arg n "$notes" --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$zip" \
               '{version: $v, downloadUrl: $u, sha256: $s, notes: $n}' > "artifacts/out/latest$suffix.json"
+            bash packaging/build-deb.sh "$dir/kinora-server" "$version" "${arch/x64/amd64}" artifacts/out
           done
           cat artifacts/out/latest.json
       - name: Test
         run: |
           KINORA_LISTEN=http://127.0.0.1:18787 KINORA_DATA_DIR="$RUNNER_TEMP/data" artifacts/x64/kinora-server &
           for _ in $(seq 20); do sleep 1; curl -fsS http://127.0.0.1:18787/health && break; done | grep -q "\"version\":\"$version\""
+      - name: Test .deb
+        run: bash packaging/deb-test.sh "artifacts/out/Kinora-server-$version.deb" artifacts/x64/kinora-server "$version"
       - name: Publish
+        if: github.event_name != 'pull_request'
         run: |
           if gh release view "v$version" >/dev/null 2>&1; then echo "Wydanie v$version już istnieje"; exit 0; fi
           awk '/^## KINORA Server/ { if (seen++) exit; next } seen' README.md > notes.md
