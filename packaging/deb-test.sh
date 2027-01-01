@@ -14,7 +14,7 @@ sudo apt-get update -q; get; up
 sudo visudo -cf /etc/sudoers.d/kinora-storage
 sudo test -f /var/lib/kinora/kinora.db; [ "$(stat -c %U /var/lib/kinora)" = kinora ]
 # Panel montuje udziały przez sudo bez hasła: pomocnik ma się uruchomić i odrzucić złe dane.
-sudo -u kinora sudo -n /usr/lib/kinora/kinora-storage-helper zle 2>&1 | grep -q "Nieobsługiwana operacja"
+[ "$(sudo -u kinora sudo -n /usr/lib/kinora/kinora-storage-helper zle 2>&1 || true)" = "Nieobsługiwana operacja." ]
 echo "== aktualizacja: nowy proces, a wyłączona usługa zostaje wyłączona"
 pid="$(systemctl show -p MainPID --value kinora)"; get --reinstall; up
 [ "$(systemctl show -p MainPID --value kinora)" != "$pid" ]
