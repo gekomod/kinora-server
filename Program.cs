@@ -520,7 +520,7 @@ static class PlaybackFiles{
   if(ext==".ass"||ext==".ssa")return AssToVtt(text);
   text=text.Replace("\r\n","\n").Replace("\r","\n");return text.TrimStart().StartsWith("WEBVTT",StringComparison.OrdinalIgnoreCase)?text:"WEBVTT\n\n"+text;
  }
- public static string SrtToVtt(string s){s=s.Replace("\r\n","\n").Replace("\r","\n");s=System.Text.RegularExpressions.Regex.Replace(s,@"(?m)^(\d{2}:\d{2}:\d{2}),(\d{3})", "$1.$2");return "WEBVTT\n\n"+s;}
+ public static string SrtToVtt(string s){s=s.Replace("\r\n","\n").Replace("\r","\n");s=System.Text.RegularExpressions.Regex.Replace(s,@"(?m)^(\d{2}:\d{2}:\d{2}),(\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}),(\d{3})", "$1.$2.$3");return "WEBVTT\n\n"+s;}
  static string AssToVtt(string source){
   var output=new StringBuilder("WEBVTT\n\n");var inEvents=false;var format=new[]{"Layer","Start","End","Style","Name","MarginL","MarginR","MarginV","Effect","Text"};
   foreach(var raw in source.Replace("\r\n","\n").Replace("\r","\n").Split('\n')){
