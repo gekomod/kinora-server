@@ -162,8 +162,8 @@ Jellyfin.prototype.stopTranscode = function (session) {
 Jellyfin.prototype.streamUrl = function (itemId, sourceId) {
   return this.url('Videos/' + itemId + '/stream', { static: true, mediaSourceId: sourceId, ApiKey: this.token });
 };
-Jellyfin.prototype.subtitleUrl = function (itemId, sourceId, index) {
-  return this.url('Videos/' + itemId + '/' + sourceId + '/Subtitles/' + index + '/0/Stream.vtt', { ApiKey: this.token });
+Jellyfin.prototype.subtitleUrl = function (itemId, sourceId, index, from, length) {
+  return this.url('Videos/' + itemId + '/' + sourceId + '/Subtitles/' + index + '/0/Stream.vtt', { ApiKey: this.token, from: from, length: length });
 };
 var SUBTITLE_CODES = { pl: 'pol', en: 'eng', de: 'ger' };
 // Szuka wtyczka serwera, np. OpenSubtitles.

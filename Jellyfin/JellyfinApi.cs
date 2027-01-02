@@ -445,7 +445,30 @@ static class JellyfinApi
             catch (OperationCanceledException) { return Results.StatusCode(499); }
         });
 
-        async Task<IResult> Subtitle(string id, int index, string ext, CancellationToken cancel)
+        // Only the text around one place of the film. Taking all of it means reading the whole file, which starves the film being watched.
+        async Task<string?> SubtitlePart(Entry e, int index, double from, double length, CancellationToken cancel)
+        {
+            var clock = e.Probe!.Streams.FirstOrDefault(s => s.Type == "Audio") ?? e.Probe.Streams.FirstOrDefault(s => s.Type == "Video");
+            if (clock == null) return null;
+            static string Number(double n) => n.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            Directory.CreateDirectory(subtitles);
+            var list = Path.Combine(subtitles, Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                // Text is sparse: FFmpeg would read on until the next line, however far it is. The sound copied to nowhere marks the end, a little later because streams are not in step.
+                await File.WriteAllTextAsync(list, $"ffconcat version 1.0\nfile '{e.Row.Path.Replace("'", "'\\''")}'\ninpoint {Number(from)}\noutpoint {Number(from + length + 3)}\n", cancel);
+                var (code, text, error) = await LowPriority.RunAsync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-copyts", "-f", "concat", "-safe", "0", "-i", list,
+                    "-map", "0:" + index, "-c:s", "srt", "-avoid_negative_ts", "disabled", "-output_ts_offset", Number(from), "-f", "srt", "pipe:1",
+                    "-map", "0:" + clock.Index, "-c", "copy", "-f", "null", "-"], TimeSpan.FromSeconds(60), cancel);
+                if (code == 0) return text;
+                app.Logger.LogWarning("Nie udało się wyjąć fragmentu napisów, czytam cały plik: {Error}", error.Trim());
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { app.Logger.LogWarning("Wyjmowanie fragmentu napisów trwało zbyt długo"); }
+            finally { File.Delete(list); }
+            return null;
+        }
+
+        async Task<IResult> Subtitle(string id, int index, string ext, CancellationToken cancel, double? start = null, double? length = null)
         {
             if (await FileOf(id) is not { } e) return Results.NotFound();
             ext = ext.ToLowerInvariant();
@@ -463,6 +486,9 @@ static class JellyfinApi
                 await EnsureProbe(e);
                 if (e.Probe!.Streams.FirstOrDefault(s => s.Index == index) is not { Type: "Subtitle" } wanted || !TextSubtitles.Contains(wanted.Codec ?? "")) return Results.NotFound();
                 string FileFor(int i) => Path.Combine(subtitles, $"{e.Row.Id}-{e.Row.Modified.Ticks}-{i}.srt");
+                if (start is >= 0 and < 1e6 && ext == "vtt" && !File.Exists(FileFor(index)) && await SubtitlePart(e, index, start.Value, Math.Clamp(length ?? 60, 5, 300), cancel) is { } part)
+                    // The note tells the app to ask for the next part; without it the answer is the whole text.
+                    return Results.Text("WEBVTT\n\nNOTE part" + PlaybackFiles.ToWebVtt(part, ".srt")["WEBVTT".Length..], "text/vtt; charset=utf-8", Encoding.UTF8);
                 if (!File.Exists(FileFor(index)))
                 {
                     await extraction.WaitAsync(cancel);
@@ -492,8 +518,8 @@ static class JellyfinApi
             }
             return Results.Text(text, ext == "vtt" ? "text/vtt; charset=utf-8" : "text/plain; charset=utf-8", Encoding.UTF8);
         }
-        api.MapGet("/Videos/{id}/{source}/Subtitles/{index:int}/Stream.{ext}", (string id, string source, int index, string ext, CancellationToken cancel) => Subtitle(id, index, ext, cancel));
-        api.MapGet("/Videos/{id}/{source}/Subtitles/{index:int}/{start:long}/Stream.{ext}", (string id, string source, int index, long start, string ext, CancellationToken cancel) => Subtitle(id, index, ext, cancel));
+        api.MapGet("/Videos/{id}/{source}/Subtitles/{index:int}/Stream.{ext}", (string id, string source, int index, string ext, double? from, double? length, CancellationToken cancel) => Subtitle(id, index, ext, cancel, from, length));
+        api.MapGet("/Videos/{id}/{source}/Subtitles/{index:int}/{start:long}/Stream.{ext}", (string id, string source, int index, long start, string ext, double? from, double? length, CancellationToken cancel) => Subtitle(id, index, ext, cancel, from, length));
 
         // --- playback reports: position for "continue watching" and the live view in the panel ---
         async Task<IResult> Reported(HttpContext c, Report r, string kind)

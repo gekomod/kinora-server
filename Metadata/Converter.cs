@@ -234,10 +234,10 @@ sealed class Converter(string connectionString, Database db, EventLogStore event
         using var process = LowPriority.Start("ffmpeg", args);
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
-        // Somebody waits for a film made at this very moment: that one goes first.
+        // Somebody is watching: their film needs the disk, and the processor when it is made at this very moment.
         var pausing = Task.Run(async () =>
         {
-            try { while (true) { if (transcoder.Busy != _paused && Transcoder.Pause(process, !_paused)) _paused = !_paused; await Task.Delay(1000, ended.Token); } }
+            try { while (true) { if ((transcoder.Busy || Watching.Now) != _paused && Transcoder.Pause(process, !_paused)) _paused = !_paused; await Task.Delay(1000, ended.Token); } }
             catch (OperationCanceledException) { }
         }, CancellationToken.None);
         double seconds = 0;

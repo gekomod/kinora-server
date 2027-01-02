@@ -90,6 +90,7 @@ public sealed class TrickplayService : IDisposable
         await _slots.WaitAsync();
         try
         {
+            await Watching.QuietAsync();
             Update(id, "probing", 2, null);
             var duration = await ProbeDurationAsync(mediaPath);
             if (duration <= 0) throw new InvalidOperationException("Nie udało się odczytać długości pliku przez ffprobe.");
@@ -121,6 +122,7 @@ public sealed class TrickplayService : IDisposable
             {
                 await Parallel.ForEachAsync(Enumerable.Range(0, count), new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = stop.Token }, async (i, ct) =>
                 {
+                    await Watching.QuietAsync(ct);
                     var (code, _) = await RunAsync(["-threads", "1", "-skip_frame", "nokey", "-noaccurate_seek", "-ss", (i * 10).ToString(CultureInfo.InvariantCulture), "-i", mediaPath,
                         "-an", "-sn", "-dn", "-frames:v", "1", "-filter_threads", "1", "-vf", Fit + ",format=bgr24", "-update", "1", Frame(i)], FrameTimeout, ct);
                     // A file without an index is read from the beginning on every jump: reading it once is faster.

@@ -71,6 +71,33 @@
     return cues;
   }
 
+  // Napisy po kawałku: serwer Kinory nie musi wtedy czytać całego filmu. Inny serwer oddaje od razu całość.
+  // get(od, długość) zwraca obietnicę z tekstem; at(sekunda, teraz) dobiera to, czego brakuje wokół tego miejsca.
+  var PART = 60, SOON = 30;
+  function subtitleParts(get) {
+    var done = {}, known = {}, whole = false, busy = false, again = 0;
+    var me = { cues: [], at: function (second, now) {
+      if (whole || busy || now < again) return;
+      second = Math.max(0, second);
+      var part = Math.floor(second / PART);
+      if (done[part]) { part++; if (done[part] || part * PART - second > SOON) return; }
+      busy = true;
+      get(part * PART, PART).then(function (text) {
+        busy = false;
+        if (!text) { again = now + 10000; return; }
+        whole = !/^\s*WEBVTT[^\n]*\n+NOTE part\b/.test(String(text).replace(/\r/g, ''));
+        done[part] = true;
+        parseVtt(text).forEach(function (c) {
+          var key = c.start + '|' + c.text;
+          if (!whole && known[key]) return;
+          known[key] = true;
+          me.cues.push(c);
+        });
+      }, function () { busy = false; again = now + 10000; });
+    } };
+    return me;
+  }
+
   // Znalezione napisy: najpierw pasujące do pliku, potem popularne.
   function sortSubtitles(list) {
     return list.map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
@@ -154,7 +181,7 @@
   var lib = { nextCard: nextCard, toEnd: toEnd,
     sortSubtitles: sortSubtitles, newSubtitle: newSubtitle, needsAudioTranscode: needsAudioTranscode, needsVideoTranscode: needsVideoTranscode, youtubeId: youtubeId, pickTrailer: pickTrailer,
     TICKS: TICKS, serverCandidates: serverCandidates, isNew: isNew, formatTime: formatTime,
-    formatDuration: formatDuration, ageLabel: ageLabel, parseVtt: parseVtt, pinHash: pinHash
+    formatDuration: formatDuration, ageLabel: ageLabel, parseVtt: parseVtt, subtitleParts: subtitleParts, pinHash: pinHash
   };
   if (typeof module !== 'undefined') module.exports = lib;
   else root.Lib = lib;
