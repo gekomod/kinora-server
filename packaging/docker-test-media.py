@@ -60,6 +60,13 @@ assert first["video"]["width"] == 320 and first["audio"]["codec_name"] == "aac",
 # Napisy zaszyte w pliku.
 source = json.loads(call("GET", f"/Items/{film}"))["MediaSources"][0]
 index = next(s["Index"] for s in source["MediaStreams"] if s["Type"] == "Subtitle")
+# Najpierw po kawałku: tylko tekst z tego miejsca, z czasem całego filmu i bez czytania reszty pliku.
+part = lambda start: call("GET", f"/Videos/{film}/{film}/Subtitles/{index}/0/Stream.vtt?from={start}&length=10").decode()
+begin, later, empty = part(0), part(15), part(600)
+assert begin.startswith("WEBVTT\n\nNOTE part\n\n") and "00:00:01.000 --> 00:00:04.000\nZażółć gęślą jaźń" in begin and "Drugi" not in begin, begin
+assert later.startswith("WEBVTT\n\nNOTE part\n\n") and "00:00:20.000 --> 00:00:22.000\nDrugi fragment" in later and "Zażółć" not in later, later
+assert "-->" not in empty, empty
+assert not subprocess.run(["docker", "exec", container, "sh", "-c", "ls /var/lib/kinora/cache/subtitles"], capture_output=True).stdout, "zostały pliki po napisach"
 assert "Zażółć gęślą jaźń" in call("GET", f"/Videos/{film}/{film}/Subtitles/{index}/0/Stream.vtt").decode()
 # Miniatury na pasku przewijania.
 bearer = json.loads(call("POST", "/api/v1/auth/login", {"username": "tester", "password": "smoke-test-password"}))["accessToken"]

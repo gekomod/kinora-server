@@ -85,7 +85,7 @@ Screens.player = function (el, params) {
   el.innerHTML = '<div class="subs"></div><div class="spinner"></div><div class="osd-top hidden"></div><button class="f btn primary skip hidden" data-key="skip"></button><div class="next hidden"><img alt=""><div><p></p><h3></h3><div class="next-buttons"></div></div></div><div class="osd hidden"><h2></h2><div class="bar f"><span class="now"></span><div class="track"><s></s><b class="tip hidden"></b></div><span class="total"></span></div><div class="actions"></div></div>';
   var osd = el.querySelector('.osd'), top = el.querySelector('.osd-top'), subs = el.querySelector('.subs'), spinner = el.querySelector('.spinner'), skip = el.querySelector('.skip');
   var engine = null, item = null, sourceId = null, container = null, position = 0, paused = false, ready = false, closed = false;
-  var cues = [], audio = 0, subtitle = -1, audioStreams = [], subStreams = [], hideTimer = null, reportTimer = null;
+  var parts = null, audio = 0, subtitle = -1, audioStreams = [], subStreams = [], hideTimer = null, reportTimer = null;
   var pending = null, seekTimer = null, dragging = false, steps = 0, stepAt = 0, stepDir = 0;
   // 0: oryginalny plik, 1: serwer przerabia dźwięk, 2: serwer przerabia całość.
   var level = 0, jerky = false, picture = null, session = null, run = 0, menu = null, intro = null, credits = null, autoSkipped = false;
@@ -259,13 +259,14 @@ Screens.player = function (el, params) {
   }
   function pickSubtitle(i) {
     subtitle = i;
-    cues = [];
+    parts = null;
     subs.textContent = '';
     subButton.textContent = T('Napisy: {0}', trackName(subStreams, i, T('wyłączone')));
     if (i < 0) return;
-    fetch(api.subtitleUrl(item.Id, sourceId, subStreams[i].Index)).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
-      if (subtitle === i) cues = Lib.parseVtt(text);
-    }).catch(function () {});
+    parts = Lib.subtitleParts(function (from, length) {
+      return fetch(api.subtitleUrl(item.Id, sourceId, subStreams[i].Index, from, length)).then(function (r) { return r.ok ? r.text() : ''; });
+    });
+    parts.at(position, Date.now());
   }
   function textSubtitles(streams) {
     return streams.filter(function (s) { return s.Type === 'Subtitle' && TEXT_SUBS.indexOf(String(s.Codec).toLowerCase()) >= 0; });
@@ -456,7 +457,8 @@ Screens.player = function (el, params) {
           drawCard();
           if (closed) return;
           drawSkip();
-          var cue = cues.filter(function (c) { return t >= c.start && t <= c.end; });
+          if (parts) parts.at(t, Date.now());
+          var cue = (parts ? parts.cues : []).filter(function (c) { return t >= c.start && t <= c.end; });
           var text = cue.map(function (c) { return c.text; }).join('\n');
           if (subs.textContent !== text) subs.textContent = text;
           if (!osd.classList.contains('hidden')) draw();

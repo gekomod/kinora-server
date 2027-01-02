@@ -80,8 +80,12 @@ try:
     assert call("PUT", API + "/settings", {"trash": True}, admin)[0] == 200
     old = entries("Film Duzy")[0]["Id"]
     play = {"ItemId": old, "MediaSourceId": old, "PositionTicks": 150_000_000, "IsPaused": False, "PlayMethod": "DirectPlay"}
+    rest = {**play, "IsPaused": True}
     call("POST", "/Sessions/Playing", play, app); call("POST", "/Sessions/Playing/Progress", play, app)
     start("Film Duzy")
+    # Gdy film leci, praca stoi; na pauzie idzie dalej, ale oryginał zostaje do końca oglądania.
+    until("wstrzymanie na czas oglądania", lambda: (j := job("Film Duzy")) and j["paused"], 30)
+    call("POST", "/Sessions/Playing/Progress", rest, app)
     until("czekanie na koniec oglądania", lambda: (j := job("Film Duzy")) and "skończy oglądać" in (j["note"] or ""))
     assert big.exists()
     call("POST", "/Sessions/Playing/Stopped", play, app)

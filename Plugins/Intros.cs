@@ -57,6 +57,7 @@ static class PluginAudio
         await One.WaitAsync(stop);
         try
         {
+            await Watching.QuietAsync(stop);
             if (!File.Exists(path)) throw new FileNotFoundException("Plik jest teraz niedostępny.", path);
             var start = new ProcessStartInfo { FileName = Environment.GetEnvironmentVariable("KINORA_FFMPEG_PATH") ?? "ffmpeg", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             static string Seconds(TimeSpan t) => t.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);

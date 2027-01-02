@@ -67,6 +67,11 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.87 — płynniejsze oglądanie
+
+- Napisy z wnętrza pliku serwer wyjmuje po kawałku, wokół oglądanego miejsca. Wcześniej przy pierwszym włączeniu czytał cały film, a przy 4K zabierało to dysk oglądającemu. Potrzebna jest też nowa wersja aplikacji na Samsunga i LG.
+- „Przerabianie 4K”, miniatury i czytanie dźwięku przez pluginy czekają, gdy ktoś ogląda film. Na pauzie ruszają dalej.
+
 ## KINORA Server 0.6.86 — następny odcinek na napisach końcowych
 
 - Plugin „Pomiń czołówkę” 1.1 znajduje też napisy końcowe, po muzyce powtarzającej się na końcu odcinków jednego sezonu. Zaktualizuj go na stronie Pluginy. Sezony sprawdzone wcześniej przeczyta jeszcze raz, ale tylko końcówki.
