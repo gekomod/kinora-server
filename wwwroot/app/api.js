@@ -96,12 +96,15 @@ Jellyfin.prototype.browse = function (parentId, collectionType, sort, filter, st
     includeItemTypes: type, filters: filter, startIndex: start || 0, limit: 60, fields: DATES
   });
 };
-// Czołówka odcinka { start, end } w sekundach albo null; błąd i brak tej funkcji na serwerze to też null.
-Jellyfin.prototype.intro = function (id) {
-  return this.get('MediaSegments/' + id, { includeSegmentTypes: 'Intro' }).then(function (r) {
-    var s = r && Array.isArray(r.Items) && r.Items.filter(function (x) { return x.Type === 'Intro' && x.EndTicks > x.StartTicks; })[0];
-    return s ? { start: s.StartTicks / Lib.TICKS, end: s.EndTicks / Lib.TICKS } : null;
-  }).catch(function () { return null; });
+// Czołówka i napisy końcowe odcinka: { start, end } w sekundach albo null; błąd i brak tej funkcji na serwerze to też null.
+Jellyfin.prototype.segments = function (id) {
+  return this.get('MediaSegments/' + id).then(function (r) {
+    function part(type) {
+      var s = r && Array.isArray(r.Items) && r.Items.filter(function (x) { return x.Type === type && x.EndTicks > x.StartTicks; })[0];
+      return s ? { start: s.StartTicks / Lib.TICKS, end: s.EndTicks / Lib.TICKS } : null;
+    }
+    return { intro: part('Intro'), credits: part('Outro') };
+  }).catch(function () { return { intro: null, credits: null }; });
 };
 // Prośby o tytuły, których nie ma w bibliotece. Serwer bez tej funkcji daje pustą odpowiedź.
 function asksOf(r) { return r && Array.isArray(r.Items) ? r : { Enabled: false, Items: [] }; }

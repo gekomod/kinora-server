@@ -132,6 +132,13 @@ section h2 { padding: 0 calc(50 * var(--u)); }
 .osd.hidden { display: none; }
 .skip { position: absolute; right: calc(80 * var(--u)); bottom: calc(330 * var(--u)); z-index: 2; }
 .skip.hidden { display: none; }
+.next { position: absolute; right: calc(80 * var(--u)); bottom: calc(330 * var(--u)); z-index: 2; display: flex; align-items: center; max-width: calc(900 * var(--u)); padding: calc(24 * var(--u)); border-radius: calc(20 * var(--u)); background: rgba(11,18,23,.92); }
+.next.hidden { display: none; }
+.next img { width: calc(260 * var(--u)); margin-right: calc(28 * var(--u)); border-radius: calc(12 * var(--u)); }
+.next p { color: #7fd6c9; }
+.next h3 { margin: calc(8 * var(--u)) 0 calc(20 * var(--u)); }
+.next-buttons { display: flex; }
+.next-buttons .btn { margin-right: calc(20 * var(--u)); white-space: nowrap; }
 .bar { display: flex; align-items: center; margin-bottom: calc(10 * var(--u)); padding: calc(24 * var(--u)) 0 calc(16 * var(--u)); cursor: pointer; }
 .track { flex: 1; height: calc(10 * var(--u)); margin: 0 calc(24 * var(--u)); border-radius: calc(5 * var(--u)); background: rgba(255,255,255,.35); }
 
@@ -267,10 +274,12 @@ input, .overview, .code { -webkit-user-select: text; user-select: text; }
 @media (hover: none) {
   input { font-size: 16px; height: 50px; padding: 0 16px; }
   .osd { padding-top: 60px; } .osd h2 { font-size: 16px; margin-bottom: 4px; } .osd .btn { font-size: 14px; }
-  .skip { right: calc(16px + env(safe-area-inset-right)); bottom: 210px; }
+  .skip, .next { right: calc(16px + env(safe-area-inset-right)); bottom: 210px; }
+  .next { max-width: calc(100vw - 32px); padding: 12px; }
+  .next img { width: 96px; margin-right: 12px; }
   .bar { padding: 16px 0; font-size: 13px; } .track { height: 5px; margin: 0 12px; } .tip { font-size: 15px; bottom: 16px; width: 80px; margin-left: -40px; }
   .track s { position: relative; } .track s::after { content: ''; position: absolute; right: -7px; top: -5px; width: 15px; height: 15px; border-radius: 50%; background: #fff; }
   .player.controls .subs { bottom: 170px; }
   .osd-top img { height: 44px; max-width: 200px; } .osd-top h1 { font-size: 20px; padding-top: 10px; }
 }
-@media (hover: none) and (orientation: portrait) { .skip { bottom: 300px; } .player.controls .subs { top: auto; bottom: 240px; } }
+@media (hover: none) and (orientation: portrait) { .skip, .next { bottom: 300px; } .player.controls .subs { top: auto; bottom: 240px; } }

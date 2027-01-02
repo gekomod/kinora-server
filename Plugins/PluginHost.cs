@@ -117,7 +117,7 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
             "tydzien" => new { id = x.Id, name = "Podsumowanie tygodnia", description = "Raz w tygodniu pisze na Discord lub Telegram, co doszło i co oglądano." },
             "odcinki" => new { id = x.Id, name = "Brakujące odcinki", description = "Raz dziennie porównuje seriale z TMDB i pokazuje, których odcinków brakuje. Z pluginem „Sonarr” od razu je pobierzesz." },
             "obejrzec" => new { id = x.Id, name = "Co obejrzeć", description = "Raz w tygodniu proponuje kilka nieobejrzanych filmów z biblioteki." },
-            "czolowki" => new { id = x.Id, name = "Pomiń czołówkę", description = "Znajduje czołówki seriali po powtarzającej się muzyce. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę”." },
+            "czolowki" => new { id = x.Id, name = "Pomiń czołówkę", description = "Znajduje czołówki i napisy końcowe seriali po powtarzającej się muzyce. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę” i kartę następnego odcinka." },
             "radarr" => new { id = x.Id, name = "Radarr", description = "Po kliknięciu „Dodam” przy prośbie wysyła film do Radarra, który go szuka i pobiera." },
             "sonarr" => new { id = x.Id, name = "Sonarr", description = "Po kliknięciu „Dodam” przy prośbie wysyła serial do Sonarra, który szuka wszystkich odcinków i je pobiera." },
             "jellyfin" => new { id = x.Id, name = "Import użytkowników z Jellyfin", description = "Przenosi konta i historię oglądania. Stare hasła działają dalej." },
@@ -592,14 +592,14 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
     Task<JsonElement?> TmdbAsync(string path, CancellationToken stop) => services.GetRequiredService<TmdbMetadata>().AskAsync(path, stop);
 
     /// <summary>Null when nothing was found or the plugin that found it does not work now.</summary>
-    public async Task<(long Start, long End)?> IntroAsync(long mediaId, long size) => (await intros.GetAsync(mediaId, size)).Where(x => _running.ContainsKey(x.Plugin)).Select(x => ((long, long)?)(x.Start, x.End)).FirstOrDefault();
+    public async Task<(long Start, long End)?> SegmentAsync(long mediaId, long size, bool credits) => (await intros.GetAsync(mediaId, size, credits)).Where(x => _running.ContainsKey(x.Plugin)).Select(x => ((long, long)?)(x.Start, x.End)).FirstOrDefault();
 
     async Task<MediaRow> RowAsync(long mediaId) => (await catalog.GetAsync()).ById.GetValueOrDefault(Ids.Media(mediaId))?.Row ?? throw new PluginException($"Nie ma filmu o numerze {mediaId}.");
 
-    async Task SetIntroAsync(string id, long mediaId, TimeSpan? start, TimeSpan? end)
+    async Task SetSegmentAsync(string id, long mediaId, TimeSpan? start, TimeSpan? end, bool credits)
     {
-        if (start is { } s && end is { } e && (s < TimeSpan.Zero || e <= s)) throw new ArgumentException("Koniec czołówki musi być po jej początku.");
-        await intros.SetAsync(id, mediaId, (await RowAsync(mediaId)).Size, start, end);
+        if (start is { } s && end is { } e && (s < TimeSpan.Zero || e <= s)) throw new ArgumentException(credits ? "Koniec napisów końcowych musi być po ich początku." : "Koniec czołówki musi być po jej początku.");
+        await intros.SetAsync(id, mediaId, (await RowAsync(mediaId)).Size, start, end, credits);
     }
 
     async Task<List<MediaItem>> MediaAsync()
@@ -626,7 +626,8 @@ sealed partial class PluginHost(string dataDir, Database db, JellyfinCatalog cat
         public Task<int> AddWatchedAsync(string login, IEnumerable<WatchedItem> watched, string source) => host.AddWatchedAsync(login, watched, source);
         public async Task<bool> IsAnyoneWatchingAsync() => (await host.LiveAsync()) > 0;
         public async Task<short[]> ReadAudioAsync(long mediaId, TimeSpan from, TimeSpan length, int samplesPerSecond, CancellationToken stop) => await PluginAudio.ReadAsync((await host.RowAsync(mediaId)).Path, from, length, samplesPerSecond, stop);
-        public Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end) => host.SetIntroAsync(id, mediaId, start, end);
+        public Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end) => host.SetSegmentAsync(id, mediaId, start, end, false);
+        public Task SetCreditsAsync(long mediaId, TimeSpan? start, TimeSpan? end) => host.SetSegmentAsync(id, mediaId, start, end, true);
         public Task<string?> AskPluginAsync(string plugin, string question, CancellationToken stop) => host.AskAsync(plugin, question, stop);
         public Task LogAsync(string title, string? detail, bool warning) => host.LogAsync(warning ? "warning" : "information", "plugins", title, $"{info.Name}{(detail == null ? "" : ": " + detail)}");
         public override string ToString() => id;

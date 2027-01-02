@@ -1,12 +1,12 @@
-// Plugin Kinory: znajduje czołówki seriali, a aplikacje pokazują wtedy przycisk „Pomiń czołówkę”.
-// Porównuje dźwięk z początku odcinków jednego sezonu: czołówka to fragment, który się powtarza.
+// Plugin Kinory: znajduje czołówki i napisy końcowe seriali. Aplikacje pokazują wtedy „Pomiń czołówkę” i kartę następnego odcinka.
+// Porównuje dźwięk z początku i z końca odcinków jednego sezonu: czołówka i napisy końcowe to fragmenty, które się powtarzają.
 // Opis wszystkich możliwości: README-PLUGINS.md w repozytorium kinora-server.
 using System.Net;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
 
-[Plugin("Pomiń czołówkę", "1.0", Author = "gekomod", Description = "Znajduje czołówki seriali po powtarzającym się dźwięku. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę”.")]
+[Plugin("Pomiń czołówkę", "1.1", Author = "gekomod", Description = "Znajduje czołówki i napisy końcowe seriali po powtarzającym się dźwięku. Aplikacje pokazują wtedy przycisk „Pomiń czołówkę” i kartę następnego odcinka.")]
 [Setting("from", "Pracuj od godziny", Kind = SettingKind.Number, Default = "1", Help = "Od 0 do 23, według zegara serwera.")]
 [Setting("to", "Pracuj do godziny", Kind = SettingKind.Number, Default = "6", Help = "Pliki są czytane po jednym i powoli. Gdy ktoś ogląda film, plugin czeka.")]
 public class IntroPlugin : KinoraPlugin
@@ -16,19 +16,24 @@ public class IntroPlugin : KinoraPlugin
         /// <summary>Changes when an episode comes, goes or gets another file.</summary>
         public string Content => string.Join(";", Episodes.Select(e => $"{e.Id}:{e.SizeBytes}"));
     }
-    /// <summary>Found: how many episodes have an intro.</summary>
-    sealed record Result(string Content, int Found, double From, double To);
+    /// <summary>Found: how many episodes have an intro. Credits: how many have closing credits; -1 when an older version of the plugin did not look for them.</summary>
+    sealed record Result(string Content, int Found, double From, double To, int Credits = -1, double CreditsFrom = 0, double CreditsTo = 0);
 
-    static readonly TimeSpan Part = TimeSpan.FromMinutes(10);
+    static readonly TimeSpan Part = TimeSpan.FromMinutes(10), Ending = TimeSpan.FromMinutes(7);
     readonly object _lock = new();
     Dictionary<string, Result> _results = [];
     readonly Dictionary<string, DateTime> _later = [];
-    readonly Dictionary<long, int> _failures = [];
+    readonly Dictionary<string, int> _failures = [];
     readonly HashSet<string> _now = [];
     int _from, _to;
     string? _working;
     string StateFile => Path.Combine(Kinora.DataFolder, "czolowki.json");
-    string PrintFile(MediaItem e) => Path.Combine(Kinora.DataFolder, $"{e.Id}-{e.SizeBytes}.dzwiek");
+    string PrintFile(MediaItem e, bool ending) => Path.Combine(Kinora.DataFolder, $"{e.Id}-{e.SizeBytes}.{(ending ? "koniec" : "dzwiek")}");
+    bool Read(MediaItem e) => File.Exists(PrintFile(e, false)) && File.Exists(PrintFile(e, true));
+    /// <summary>At most 40% of the episode, so that the beginning and the ending never meet.</summary>
+    static TimeSpan Length(MediaItem e, TimeSpan most) => e.Duration is { TotalSeconds: > 60 } all && all * 0.4 < most ? all * 0.4 : most;
+    /// <summary>Call it under the lock.</summary>
+    bool Ready(Season s) => _results.GetValueOrDefault(s.Key) is { Credits: >= 0 } r && r.Content == s.Content;
 
     public override TimeSpan? Every => TimeSpan.FromSeconds(10);
 
@@ -65,24 +70,27 @@ public class IntroPlugin : KinoraPlugin
         {
             _now.RemoveWhere(k => seasons.All(s => s.Key != k));
             season = seasons.FirstOrDefault(s => _now.Contains(s.Key))
-                ?? (Night ? seasons.FirstOrDefault(s => _results.GetValueOrDefault(s.Key)?.Content != s.Content && _later.GetValueOrDefault(s.Key) < DateTime.UtcNow) : null);
+                ?? (Night ? seasons.FirstOrDefault(s => !Ready(s) && _later.GetValueOrDefault(s.Key) < DateTime.UtcNow) : null);
             _working = season == null ? null : $"{season.Series}, sezon {season.Number}";
         }
         try
         {
             if (season == null) { Clean(seasons); return false; }
-            if (season.Episodes.FirstOrDefault(e => !File.Exists(PrintFile(e))) is { } next)
+            if (season.Episodes.FirstOrDefault(e => !Read(e)) is { } next)
             {
+                var ending = File.Exists(PrintFile(next, false));
+                var file = PrintFile(next, ending);
                 uint[] print = [];
                 try
                 {
-                    var length = next.Duration is { TotalSeconds: > 60 } all && all * 0.4 < Part ? all * 0.4 : Part;
-                    print = Sound.Print(await Kinora.ReadAudioAsync(next.Id, TimeSpan.Zero, length, Sound.Rate, stop));
+                    // Without the length of the file nobody knows where its ending is.
+                    if (!ending) print = Sound.Print(await Kinora.ReadAudioAsync(next.Id, TimeSpan.Zero, Length(next, Part), Sound.Rate, stop));
+                    else if (next.Duration is { TotalSeconds: > 60 } all) print = Sound.Print(await Kinora.ReadAudioAsync(next.Id, all - Length(next, Ending), Length(next, Ending), Sound.Rate, stop));
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     // The disk may only be away for a while. A file that is there and fails again has no usable sound.
-                    var again = _failures[next.Id] = _failures.GetValueOrDefault(next.Id) + 1;
+                    var again = _failures[file] = _failures.GetValueOrDefault(file) + 1;
                     if (again < 2 || !File.Exists(next.Path))
                     {
                         lock (_lock) { _later[season.Key] = DateTime.UtcNow.AddHours(6); _now.Remove(season.Key); }
@@ -92,8 +100,8 @@ public class IntroPlugin : KinoraPlugin
                 }
                 var bytes = new byte[print.Length * 4];
                 Buffer.BlockCopy(print, 0, bytes, 0, bytes.Length);
-                await File.WriteAllBytesAsync(PrintFile(next) + ".part", bytes, stop);
-                File.Move(PrintFile(next) + ".part", PrintFile(next), true);
+                await File.WriteAllBytesAsync(file + ".part", bytes, stop);
+                File.Move(file + ".part", file, true);
                 return true;
             }
             await CompareAsync(season, stop);
@@ -102,24 +110,36 @@ public class IntroPlugin : KinoraPlugin
         finally { lock (_lock) _working = null; }
     }
 
-    async Task CompareAsync(Season season, CancellationToken stop)
+    async Task<List<uint[]>> PrintsAsync(Season season, bool ending, CancellationToken stop)
     {
         var prints = new List<uint[]>();
         foreach (var e in season.Episodes)
         {
-            var bytes = await File.ReadAllBytesAsync(PrintFile(e), stop);
+            var bytes = await File.ReadAllBytesAsync(PrintFile(e, ending), stop);
             var print = new uint[bytes.Length / 4];
             Buffer.BlockCopy(bytes, 0, print, 0, print.Length * 4);
             prints.Add(print);
         }
-        var intros = await Task.Run(() => Sound.Intros(prints, stop), stop);
-        for (var i = 0; i < intros.Length; i++)
-            await Kinora.SetIntroAsync(season.Episodes[i].Id, intros[i] is { } x ? TimeSpan.FromSeconds(x.Start) : null, intros[i] is { } y ? TimeSpan.FromSeconds(y.End) : null);
-        var found = intros.OfType<(double Start, double End)>().ToList();
+        return prints;
+    }
+
+    async Task CompareAsync(Season season, CancellationToken stop)
+    {
+        var (beginnings, endings) = (await PrintsAsync(season, false, stop), await PrintsAsync(season, true, stop));
+        var (intros, credits) = await Task.Run(() => (Sound.Repeated(beginnings, Sound.LongestIntro, stop), Sound.Repeated(endings, Sound.LongestCredits, stop)), stop);
+        for (var i = 0; i < season.Episodes.Count; i++)
+        {
+            var e = season.Episodes[i];
+            await Kinora.SetIntroAsync(e.Id, intros[i] is { } x ? TimeSpan.FromSeconds(x.Start) : null, intros[i] is { } y ? TimeSpan.FromSeconds(y.End) : null);
+            var from = e.Duration is { } all ? all - Length(e, Ending) : TimeSpan.Zero;
+            await Kinora.SetCreditsAsync(e.Id, credits[i] is { } a ? from + TimeSpan.FromSeconds(a.Start) : null, credits[i] is { } b ? from + TimeSpan.FromSeconds(b.End) : null);
+        }
+        static (int Count, double From, double To) Sum((double Start, double End)?[] all) => all.OfType<(double Start, double End)>().Select(x => x.End - x.Start).ToList() is { Count: > 0 } l ? (l.Count, l.Min(), l.Max()) : (0, 0, 0);
+        var (intro, credit) = (Sum(intros), Sum(credits));
         string state;
         lock (_lock)
         {
-            _results[season.Key] = new(season.Content, found.Count, found.Count == 0 ? 0 : found.Min(x => x.End - x.Start), found.Count == 0 ? 0 : found.Max(x => x.End - x.Start));
+            _results[season.Key] = new(season.Content, intro.Count, intro.From, intro.To, credit.Count, credit.From, credit.To);
             _now.Remove(season.Key);
             state = JsonSerializer.Serialize(_results);
         }
@@ -132,8 +152,8 @@ public class IntroPlugin : KinoraPlugin
     void Clean(List<Season> seasons)
     {
         if (seasons.Count == 0) return;
-        var used = seasons.SelectMany(s => s.Episodes).Select(PrintFile).ToHashSet();
-        foreach (var file in Directory.GetFiles(Kinora.DataFolder, "*.dzwiek")) if (!used.Contains(file)) File.Delete(file);
+        var used = seasons.SelectMany(s => s.Episodes).SelectMany(e => new[] { PrintFile(e, false), PrintFile(e, true) }).ToHashSet();
+        foreach (var file in Directory.GetFiles(Kinora.DataFolder, "*.dzwiek").Concat(Directory.GetFiles(Kinora.DataFolder, "*.koniec"))) if (!used.Contains(file)) File.Delete(file);
     }
 
     public override async Task<string> PageAsync(PageRequest request, CancellationToken stop)
@@ -147,18 +167,19 @@ public class IntroPlugin : KinoraPlugin
         lock (_lock)
         {
             var html = new StringBuilder();
-            var ready = seasons.Count(s => _results.GetValueOrDefault(s.Key)?.Content == s.Content);
+            var ready = seasons.Count(Ready);
             var state = _now.Count > 0 || Night ? watching ? "Czekam, bo ktoś ogląda film." : _working != null ? "Pracuję: " + H(_working) : ready == seasons.Count ? "Wszystko sprawdzone." : "Zaraz zacznę." : $"Zacznę o {_from}:00.";
             html.Append($"<div class=\"card pad\"{(_now.Count > 0 ? " data-refresh=\"5\"" : "")}><p><strong>Sprawdzone sezony: {ready} z {seasons.Count}</strong></p><p class=\"muted\">{state}</p>{(_now.Count > 0 ? "<button class=\"pill\" data-action=\"stop\">Przerwij</button>" : "")}</div>");
             if (seasons.Count == 0) return html.Append("<p class=\"card pad muted\">Nie ma sezonu z co najmniej dwoma odcinkami.</p>").ToString();
-            html.Append("<div class=\"card pad\"><table class=\"t\"><thead><tr><th>Serial</th><th>Sezon</th><th>Czołówka</th><th></th></tr></thead><tbody>");
+            html.Append("<div class=\"card pad\"><table class=\"t\"><thead><tr><th>Serial</th><th>Sezon</th><th>Czołówka</th><th>Napisy końcowe</th><th></th></tr></thead><tbody>");
             foreach (var s in seasons)
             {
                 var r = _results.GetValueOrDefault(s.Key);
-                var read = s.Episodes.Count(e => File.Exists(PrintFile(e)));
-                var text = r == null || r.Content != s.Content ? read == 0 ? "<span class=\"muted\">Czeka</span>" : $"<span class=\"muted\">Przeczytane odcinki: {read} z {s.Episodes.Count}</span>"
-                    : r.Found == 0 ? "Nie znaleziono" : $"{r.Found} z {s.Episodes.Count} odcinków, {(Time(r.From) == Time(r.To) ? Time(r.From) : Time(r.From) + "–" + Time(r.To))}";
-                html.Append($"<tr><th scope=\"row\">{H(s.Series)}</th><td>{s.Number}</td><td>{text}</td><td>{(_now.Contains(s.Key) ? "<span class=\"accent\">W kolejce</span>" : $"<button class=\"pill\" data-action=\"teraz-{Code(s)}\">Sprawdź teraz</button>")}</td></tr>");
+                var read = s.Episodes.Count(Read);
+                string Found(int count, double from, double to) => count == 0 ? "Nie znaleziono" : $"{count} z {s.Episodes.Count} odcinków, {(Time(from) == Time(to) ? Time(from) : Time(from) + "–" + Time(to))}";
+                var waits = read == 0 ? "<span class=\"muted\">Czeka</span>" : $"<span class=\"muted\">Przeczytane odcinki: {read} z {s.Episodes.Count}</span>";
+                var (text, credits) = r == null || r.Content != s.Content ? (waits, waits) : (Found(r.Found, r.From, r.To), r.Credits < 0 ? waits : Found(r.Credits, r.CreditsFrom, r.CreditsTo));
+                html.Append($"<tr><th scope=\"row\">{H(s.Series)}</th><td>{s.Number}</td><td>{text}</td><td>{credits}</td><td>{(_now.Contains(s.Key) ? "<span class=\"accent\">W kolejce</span>" : $"<button class=\"pill\" data-action=\"teraz-{Code(s)}\">Sprawdź teraz</button>")}</td></tr>");
             }
             return html.Append("</tbody></table></div>").ToString();
         }
@@ -175,7 +196,8 @@ static class Sound
 {
     public const int Rate = 5512;
     const int Size = 2048, Hop = 689, Bands = 33, Window = 48;
-    const double Step = (double)Hop / Rate, Limit = 0.36, Shortest = 15, Longest = 150;
+    const double Step = (double)Hop / Rate, Limit = 0.36, Shortest = 15;
+    public const double LongestIntro = 150, LongestCredits = 240;
 
     public static uint[] Print(short[] sound)
     {
@@ -218,8 +240,8 @@ static class Sound
         }
     }
 
-    /// <summary>The longest common part of two episodes: its place in each and the length, in steps. Two copies of one episode have no intro to find.</summary>
-    static (int A, int B, int Length)? Common(uint[] a, uint[] b)
+    /// <summary>The longest common part of two episodes: its place in each and the length, in steps. Two copies of one episode have nothing to find.</summary>
+    static (int A, int B, int Length)? Common(uint[] a, uint[] b, double longest)
     {
         var (best, most) = (default((int A, int B, int Length)?), (int)(Shortest / Step));
         for (var shift = -(b.Length - Window); shift <= a.Length - Window; shift++)
@@ -233,22 +255,29 @@ static class Sound
                 if (i - i0 >= Window) sum -= Miss(a[i - Window], b[i - Window - shift]);
                 if (i - i0 < Window - 1) continue;
                 if (sum <= Limit * 32 * Window) { if (first < 0 || i - last > Window / 2) first = i == i0 + Window - 1 ? i0 + Window / 2 : i; last = i; }
-                if (first >= 0 && last == i && last - first + 1 > most) { most = last - first + 1; best = (first - Window / 2, first - Window / 2 - shift, most); }
+                // The sound that repeats up to the very end has no later window to show it.
+                var length = last - first + 1 + (i == end - 1 ? Window / 2 : 0);
+                if (first >= 0 && last == i && length > most) { most = length; best = (first - Window / 2, first - Window / 2 - shift, most); }
             }
         }
-        return best is { } x && x.Length * Step <= Longest && x.Length < 0.6 * Math.Min(a.Length, b.Length) ? best : null;
+        if (best is not { } x || x.Length * Step > longest || x.Length >= 0.6 * Math.Min(a.Length, b.Length)) return null;
+        // Silence next to the music does not belong to it.
+        var (from, to) = (0, x.Length);
+        while (from < to && (a[x.A + from] == 0 || b[x.B + from] == 0)) from++;
+        while (to > from && (a[x.A + to - 1] == 0 || b[x.B + to - 1] == 0)) to--;
+        return (to - from) * Step < Shortest ? null : (x.A + from, x.B + from, to - from);
         static int Miss(uint x, uint y) => x == 0 || y == 0 ? 16 : BitOperations.PopCount(x ^ y);
     }
 
-    /// <summary>An intro has to repeat in two other episodes; in a season of two, in the other one.</summary>
-    public static (double Start, double End)?[] Intros(List<uint[]> prints, CancellationToken stop)
+    /// <summary>An intro or closing credits have to repeat in two other episodes; in a season of two, in the other one.</summary>
+    public static (double Start, double End)?[] Repeated(List<uint[]> prints, double longest, CancellationToken stop)
     {
         var found = prints.Select(_ => new List<(int Start, int End)>()).ToArray();
         for (var i = 0; i < prints.Count; i++)
             for (var j = i + 1; j < prints.Count && j <= i + 4; j++)
             {
                 stop.ThrowIfCancellationRequested();
-                if (Common(prints[i], prints[j]) is not { } x) continue;
+                if (Common(prints[i], prints[j], longest) is not { } x) continue;
                 found[i].Add((x.A, x.A + x.Length)); found[j].Add((x.B, x.B + x.Length));
             }
         var needed = prints.Count(p => p.Length > 0) > 2 ? 2 : 1;

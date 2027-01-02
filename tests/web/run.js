@@ -119,6 +119,22 @@ async function walk(browser, name, options) {
   await page.goBack();
   mock.trouble.intro = false;
 
+  // Karta następnego odcinka: mieści się na ekranie, „Anuluj” ją chowa, „Odtwórz teraz” włącza odcinek.
+  mock.trouble.credits = [30, 59];
+  for (const button of [1, 0]) {
+    await page.evaluate(() => open('player', { id: 'e1', fromStart: true }));
+    await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 0.5; });
+    await page.evaluate(() => { document.querySelector('video').currentTime = 31; });
+    await page.waitForSelector('.next:not(.hidden)');
+    assert.ok(await page.evaluate(() => { const a = document.querySelector('.next').getBoundingClientRect(); return a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight; }), 'karta mieści się na ekranie');
+    if (process.env.SHOTS && button) await page.screenshot({ path: path.join(process.env.SHOTS, 'nastepny-' + name + '.png') });
+    await press('.next-buttons .btn:nth-child(' + (button + 1) + ')');
+    if (button) await page.waitForSelector('.next', { state: 'hidden' });
+    else await page.waitForFunction(() => { const t = document.querySelector('.osd h2'); return t && t.textContent.includes('Rośnie zagrożenie'); });
+    await page.goBack();
+  }
+  mock.trouble.credits = null;
+
   // Film przerobiony przez serwer (HLS): Safari gra go samo, pozostałe przez hls.js. Start od środka, jak przy wznawianiu.
   if (process.env.HLS) {
     const how = await page.evaluate((url) => new Promise((done) => {

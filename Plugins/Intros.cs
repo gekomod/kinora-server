@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 namespace KINORA.Server;
 
-/// <summary>Where the intro of an episode is, as a plugin found it. The apps get it only while that plugin works.</summary>
+/// <summary>Where the intro and the closing credits of an episode are, as a plugin found them. The apps get it only while that plugin works.</summary>
 sealed class IntroStore(string connectionString)
 {
     async Task<SqliteConnection> ConnectAsync()
@@ -14,26 +14,28 @@ sealed class IntroStore(string connectionString)
         var c = new SqliteConnection(connectionString);
         await c.OpenAsync();
         await using var x = c.CreateCommand();
-        x.CommandText = "CREATE TABLE IF NOT EXISTS media_intros(media_id INTEGER NOT NULL,plugin TEXT NOT NULL,size_bytes INTEGER NOT NULL,start_ticks INTEGER NOT NULL,end_ticks INTEGER NOT NULL,PRIMARY KEY(media_id,plugin))";
+        x.CommandText = string.Concat(new[] { Table(false), Table(true) }.Select(t => $"CREATE TABLE IF NOT EXISTS {t}(media_id INTEGER NOT NULL,plugin TEXT NOT NULL,size_bytes INTEGER NOT NULL,start_ticks INTEGER NOT NULL,end_ticks INTEGER NOT NULL,PRIMARY KEY(media_id,plugin));"));
         await x.ExecuteNonQueryAsync();
         return c;
     }
 
-    public async Task SetAsync(string plugin, long mediaId, long size, TimeSpan? start, TimeSpan? end)
+    static string Table(bool credits) => credits ? "media_credits" : "media_intros";
+
+    public async Task SetAsync(string plugin, long mediaId, long size, TimeSpan? start, TimeSpan? end, bool credits = false)
     {
         await using var c = await ConnectAsync();
         await using var x = c.CreateCommand();
-        x.CommandText = start is null || end is null ? "DELETE FROM media_intros WHERE media_id=$i AND plugin=$p" : "INSERT OR REPLACE INTO media_intros(media_id,plugin,size_bytes,start_ticks,end_ticks)VALUES($i,$p,$z,$s,$e)";
+        x.CommandText = start is null || end is null ? $"DELETE FROM {Table(credits)} WHERE media_id=$i AND plugin=$p" : $"INSERT OR REPLACE INTO {Table(credits)}(media_id,plugin,size_bytes,start_ticks,end_ticks)VALUES($i,$p,$z,$s,$e)";
         foreach (var (name, value) in new (string, object)[] { ("$i", mediaId), ("$p", plugin), ("$z", size), ("$s", start?.Ticks ?? 0), ("$e", end?.Ticks ?? 0) }) x.Parameters.AddWithValue(name, value);
         await x.ExecuteNonQueryAsync();
     }
 
     /// <summary>A replaced file has another size, so the old times are not used for it.</summary>
-    public async Task<List<(string Plugin, long Start, long End)>> GetAsync(long mediaId, long size)
+    public async Task<List<(string Plugin, long Start, long End)>> GetAsync(long mediaId, long size, bool credits = false)
     {
         await using var c = await ConnectAsync();
         await using var x = c.CreateCommand();
-        x.CommandText = "SELECT plugin,start_ticks,end_ticks FROM media_intros WHERE media_id=$i AND size_bytes=$z";
+        x.CommandText = $"SELECT plugin,start_ticks,end_ticks FROM {Table(credits)} WHERE media_id=$i AND size_bytes=$z";
         x.Parameters.AddWithValue("$i", mediaId); x.Parameters.AddWithValue("$z", size);
         await using var r = await x.ExecuteReaderAsync();
         var list = new List<(string, long, long)>();

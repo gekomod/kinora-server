@@ -101,6 +101,8 @@ function start(port, video) {
       }
       if (p.startsWith('Kinora/Posters/')) { res.setHeader('Content-Type', 'image/png'); return res.end(png(90, 60, 120)); }
       if (p === 'MediaSegments/e1' && trouble.intro) return send(list([{ Id: 'i', ItemId: 'e1', Type: 'Intro', StartTicks: 10000000, EndTicks: 200000000 }]));
+      // credits: [początek, koniec] napisów końcowych w sekundach.
+      if (p === 'MediaSegments/e1' && trouble.credits) return send(list([{ Id: 'o', ItemId: 'e1', Type: 'Outro', StartTicks: trouble.credits[0] * 10000000, EndTicks: trouble.credits[1] * 10000000 }]));
       if (p === 'Shows/s1/Seasons') return send(list([{ Id: 'z1', Name: 'Sezon 1' }]));
       if (p === 'Shows/s1/Episodes') return send(list(episodes));
       if ((m = /^Items\/(\w+)\/Similar$/.exec(p))) return send(list(movies.slice(1, 6)));
