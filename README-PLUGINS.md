@@ -63,6 +63,7 @@ Wywołania przychodzą po kolei. Wyjątek trafia do Dziennika, a plugin działa 
 - `IsAnyoneWatchingAsync()` – czy ktoś teraz ogląda. Ciężka praca na dyskach powinna wtedy poczekać. Od 0.6.79.
 - `ReadAudioAsync(numer, od, długość, próbek na sekundę)` – dźwięk pierwszej ścieżki. Serwer czyta jeden plik naraz i powoli. Od 0.6.79.
 - `SetIntroAsync(numer, początek, koniec)` – czołówka odcinka; aplikacje pokażą „Pomiń czołówkę”, dopóki plugin działa. Od 0.6.79.
+- `SetCreditsAsync(numer, początek, koniec)` – napisy końcowe odcinka; aplikacje pokażą na nich kartę następnego odcinka. Od 0.6.86.
 - `AskPluginAsync("sonarr", pytanie)` – pyta inny plugin po jego identyfikatorze; null, gdy go nie ma lub jest wyłączony. Przykład: „Brakujące odcinki” i „Sonarr”. Od 0.6.82.
 - `LogAsync(tytuł, szczegóły)` – wpis w Dzienniku.
 - `Http` – klient HTTP z limitem 30 sekund.

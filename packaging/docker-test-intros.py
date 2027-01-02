@@ -38,11 +38,15 @@ def call(method, path, body=None, auth=None):
         return e.code, json.loads(raw) if raw[:1] == b"{" else None
 
 
-intro, silence = music("czolowka", 25), array.array("h", bytes(2 * 20 * RATE))
+intro, credits, silence = music("czolowka", 25), music("napisy", 25), array.array("h", bytes(2 * 20 * RATE))
 starts = {"S01E01": 0, "S01E02": 12, "S01E03": 30, "S01E04": None}
+# Odcinek ma 150 s, a plugin czyta ostatnie 60. W E01 napisy trwają do końca, w E02 i E03 jest po nich cisza.
+ends = {"S01E01": 125, "S01E02": 110, "S01E03": 95, "S01E04": None}
 for i, (name, at) in enumerate(starts.items()):
     own = music(name, 60)
-    episode(name, own if at is None else own[:at * RATE] + intro + own[at * RATE:], ("aac", "ac3", "libmp3lame", "aac")[i], (1, 0.4, 0.7, 1)[i])
+    sound = own if at is None else own[:at * RATE] + intro + own[at * RATE:]
+    if ends[name]: sound = sound + array.array("h", bytes(2 * (ends[name] * RATE - len(sound)))) + credits
+    episode(name, sound, ("aac", "ac3", "libmp3lame", "aac")[i], (1, 0.4, 0.7, 1)[i])
 for n in ("S02E01", "S02E02", "S02E03"): episode(n, music(n, 15) + silence + music(n + "b", 25), "aac")
 first = episode("S03E01", music("kopia", 60), "aac")
 shutil.copy(first, first.with_name("Serial Testowy S03E02.mkv"))
@@ -61,7 +65,7 @@ try:
         if len(ids) == 9: break
         time.sleep(1)
     assert len(ids) == 9, ids
-    skip = lambda name: [(round(x["StartTicks"] / 1e7, 1), round(x["EndTicks"] / 1e7, 1)) for x in call("GET", f"/MediaSegments/{ids[name]}?includeSegmentTypes=Intro", None, app)[1]["Items"]]
+    skip = lambda name, type="Intro": [(round(x["StartTicks"] / 1e7, 1), round(x["EndTicks"] / 1e7, 1)) for x in call("GET", f"/MediaSegments/{ids[name]}?includeSegmentTypes={type}", None, app)[1]["Items"]]
     page = lambda action="": call("POST", f"/api/v1/admin/plugins/{plugin}/page", {"action": action, "values": {}}, admin)[1]["html"]
     assert call("GET", f"/MediaSegments/{ids['S01E01']}")[0] == 401 and skip("S01E01") == []
 
@@ -84,9 +88,17 @@ try:
         got = skip(name)
         if at is None: assert got == [], (name, got)
         else: assert len(got) == 1 and abs(got[0][0] - at) <= 1.5 and abs(got[0][1] - at - 25) <= 1.5, (name, at, got)
-    assert all(skip(n) == [] for n in ids if n[:3] != "S01"), "cisza i kopia odcinka to nie czołówka"
+    print("Napisy końcowe:", {n: skip(n, "Outro") for n in ids})
+    for name, at in ends.items():
+        got = skip(name, "Outro")
+        if at is None: assert got == [], (name, got)
+        else: assert len(got) == 1 and abs(got[0][0] - at) <= 1.5 and abs(got[0][1] - at - 25) <= 1.5, (name, at, got)
+    assert all(skip(n) == skip(n, "Outro") == [] for n in ids if n[:3] != "S01"), "cisza i kopia odcinka to nie czołówka ani napisy"
+    both = call("GET", f"/MediaSegments/{ids['S01E01']}", None, app)[1]["Items"]
+    assert [x["Type"] for x in both] == ["Intro", "Outro"] and both[0]["Id"] != both[1]["Id"], both
+    assert "Napisy końcowe" in html and html.count("3 z 4 odcinków") == 2, html
     call("PUT", f"/api/v1/admin/plugins/{plugin}/enabled", {"enabled": False}, admin)
-    assert skip("S01E02") == [], "wyłączony plugin niczego nie pomija"
+    assert skip("S01E02") == skip("S01E02", "Outro") == [], "wyłączony plugin niczego nie pomija"
 finally:
     call("DELETE", f"/api/v1/admin/plugins/{plugin}", None, admin)
     call("DELETE", f"/api/v1/libraries/{library}", None, admin)

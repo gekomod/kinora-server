@@ -282,7 +282,8 @@ sealed class Converter(string connectionString, Database db, EventLogStore event
                 CopyBeside(job.Source, target, extra);
                 var fresh = await RegisterAsync(job, target);
                 await catalog.SaveProbeAsync(fresh, probe);
-                foreach (var (plugin, start, finish) in await intros.GetAsync(job.MediaId, job.Size)) await intros.SetAsync(plugin, fresh, new FileInfo(target).Length, TimeSpan.FromTicks(start), TimeSpan.FromTicks(finish));
+                foreach (var credits in new[] { false, true })
+                    foreach (var (plugin, start, finish) in await intros.GetAsync(job.MediaId, job.Size, credits)) await intros.SetAsync(plugin, fresh, new FileInfo(target).Length, TimeSpan.FromTicks(start), TimeSpan.FromTicks(finish), credits);
 
                 var note = job.Trash && job.Flawed ? "FFmpeg znalazł błędy w pliku 4K, dlatego 4K zostało. Obejrzyj nowy plik, zanim usuniesz stary." : null;
                 if (replace)

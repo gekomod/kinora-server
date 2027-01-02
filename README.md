@@ -67,6 +67,14 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.86 — następny odcinek na napisach końcowych
+
+- Plugin „Pomiń czołówkę” 1.1 znajduje też napisy końcowe, po muzyce powtarzającej się na końcu odcinków jednego sezonu. Zaktualizuj go na stronie Pluginy. Sezony sprawdzone wcześniej przeczyta jeszcze raz, ale tylko końcówki.
+- W odtwarzaczu w przeglądarce na napisach końcowych pojawia się karta „Następny odcinek” z odliczaniem oraz przyciskami „Odtwórz teraz” i „Anuluj”. Gdy serwer nie zna napisów końcowych, karta jest na ostatnie 30 sekund.
+- Jeśli każdy odcinek kończy się inną piosenką, napisów końcowych nie da się tak znaleźć.
+- W ustawieniach odtwarzacza wybierzesz, czy czołówki mają się pomijać same.
+- Własny plugin: `SetCreditsAsync`.
+
 ## KINORA Server 0.6.85 — przerabianie 4K na 1080p
 
 - Nowa strona „Przerabianie 4K”: wybrany film lub odcinek serwer przerabia raz na 1080p (MKV, H.264). Potem nie musi go transkodować w trakcie oglądania, chyba że urządzenie nie zna jego dźwięku.

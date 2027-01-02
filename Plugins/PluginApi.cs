@@ -75,6 +75,8 @@ public interface IKinora
     Task<short[]> ReadAudioAsync(long mediaId, TimeSpan from, TimeSpan length, int samplesPerSecond, CancellationToken stop = default);
     /// <summary>The apps offer to skip this part of the episode while the plugin works. Null removes it.</summary>
     Task SetIntroAsync(long mediaId, TimeSpan? start, TimeSpan? end);
+    /// <summary>Closing credits of the episode: the apps offer the next episode when they begin. Works like SetIntroAsync.</summary>
+    Task SetCreditsAsync(long mediaId, TimeSpan? start, TimeSpan? end);
     /// <summary>Asks another plugin by its id, for example "sonarr". Null when it is not installed or does not work now. What to ask is up to that plugin. Waits two minutes at most.</summary>
     Task<string?> AskPluginAsync(string plugin, string question, CancellationToken stop = default);
     /// <summary>Writes to the log in the panel.</summary>
