@@ -130,7 +130,28 @@
     return null;
   }
 
-  var lib = {
+  // Karta „Następny odcinek”. Gdy napisy końcowe trwają do końca pliku, stoi od ich początku i po 10 s uruchamia odcinek.
+  // Bez nich (albo gdy jest po nich jeszcze scena) stoi na ostatnie 30 s i nic nie ucina.
+  function toEnd(credits, duration) { return !!credits && duration - credits.end <= 15; }
+  function nextCard() {
+    var shown = null, last = 0, cancelled = false;
+    return {
+      cancel: function () { cancelled = true; },
+      cancelled: function () { return cancelled; },
+      // null: karty nie ma; left: sekundy do następnego odcinka; go: czas go włączyć, nie czekając na koniec pliku.
+      tick: function (credits, duration, position) {
+        var early = toEnd(credits, duration);
+        var from = early ? credits.start : duration >= 120 ? duration - 30 : Infinity;
+        if (cancelled || !(duration > 0) || position < from) { shown = null; return null; }
+        // Liczy się czas filmu, więc pauza zatrzymuje odliczanie, a przewinięcie zaczyna je od nowa.
+        if (shown === null || Math.abs(position - last) > 3) shown = position;
+        last = position;
+        var left = Math.max(0, duration - position), wait = 10 - (position - shown);
+        return early ? { left: Math.min(left, Math.max(0, wait)), go: wait <= 0 } : { left: left, go: false };
+      }
+    };
+  }
+  var lib = { nextCard: nextCard, toEnd: toEnd,
     sortSubtitles: sortSubtitles, newSubtitle: newSubtitle, needsAudioTranscode: needsAudioTranscode, needsVideoTranscode: needsVideoTranscode, youtubeId: youtubeId, pickTrailer: pickTrailer,
     TICKS: TICKS, serverCandidates: serverCandidates, isNew: isNew, formatTime: formatTime,
     formatDuration: formatDuration, ageLabel: ageLabel, parseVtt: parseVtt, pinHash: pinHash

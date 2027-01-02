@@ -82,13 +82,14 @@ var Player = null;
 Screens.player = function (el, params) {
   var api = App.api;
   el.className = 'screen player';
-  el.innerHTML = '<div class="subs"></div><div class="spinner"></div><div class="osd-top hidden"></div><button class="f btn primary skip hidden" data-key="skip"></button><div class="osd hidden"><h2></h2><div class="bar f"><span class="now"></span><div class="track"><s></s><b class="tip hidden"></b></div><span class="total"></span></div><div class="actions"></div></div>';
+  el.innerHTML = '<div class="subs"></div><div class="spinner"></div><div class="osd-top hidden"></div><button class="f btn primary skip hidden" data-key="skip"></button><div class="next hidden"><img alt=""><div><p></p><h3></h3><div class="next-buttons"></div></div></div><div class="osd hidden"><h2></h2><div class="bar f"><span class="now"></span><div class="track"><s></s><b class="tip hidden"></b></div><span class="total"></span></div><div class="actions"></div></div>';
   var osd = el.querySelector('.osd'), top = el.querySelector('.osd-top'), subs = el.querySelector('.subs'), spinner = el.querySelector('.spinner'), skip = el.querySelector('.skip');
   var engine = null, item = null, sourceId = null, container = null, position = 0, paused = false, ready = false, closed = false;
   var cues = [], audio = 0, subtitle = -1, audioStreams = [], subStreams = [], hideTimer = null, reportTimer = null;
   var pending = null, seekTimer = null, dragging = false, steps = 0, stepAt = 0, stepDir = 0;
   // 0: oryginalny plik, 1: serwer przerabia dźwięk, 2: serwer przerabia całość.
-  var level = 0, jerky = false, picture = null, session = null, run = 0, menu = null, intro = null;
+  var level = 0, jerky = false, picture = null, session = null, run = 0, menu = null, intro = null, credits = null, autoSkipped = false;
+  var upNext = null, card = Lib.nextCard(), cardEl = el.querySelector('.next'), part = null;
 
   function report(kind) {
     if (ready) api.report(kind, item.Id, sourceId, position, paused, session).catch(function () {});
@@ -100,21 +101,62 @@ Screens.player = function (el, params) {
     osd.querySelector('.total').textContent = Lib.formatTime(duration);
     osd.querySelector('s').style.width = (duration ? Math.min(100, shown * 100 / duration) : 0) + '%';
   }
+  function visible(node) { return !node.classList.contains('hidden'); }
   // Przycisk widać przez całą czołówkę, także bez paska. OK na pilocie naciska go wtedy bez szukania.
+  // Na napisach końcowych jest tylko wtedy, gdy po nich coś jeszcze będzie.
   function drawSkip() {
-    var on = ready && !!intro && pending === null && position >= intro.start && position < intro.end - 2;
-    if (on === !skip.classList.contains('hidden')) return;
+    function inside(x) { return ready && !!x && pending === null && position >= x.start && position < x.end - 2; }
+    var mode = settings().intros;
+    if (mode === 'auto' && !autoSkipped && inside(intro)) { autoSkipped = true; part = intro; skipPart(); return; }
+    var now = mode !== 'off' && inside(intro) ? intro : inside(credits) && !Lib.toEnd(credits, engine.duration()) && !visible(cardEl) ? credits : null;
+    if (now) part = now;
+    var on = !!now;
+    if (on) skip.textContent = part === credits ? T('Pomiń napisy końcowe') : T('Pomiń czołówkę');
+    if (on === visible(skip)) return;
     skip.classList.toggle('hidden', !on);
     if (on && !osd.classList.contains('hidden') && Nav.current === playButton) Nav.focus(skip);
     if (!on && Nav.current === skip) { if (osd.classList.contains('hidden')) Nav.focus(null); else Nav.focus(playButton); }
   }
-  function skipIntro() {
-    if (!ready || !intro) return;
-    pending = intro.end;
-    position = intro.end;
+  function skipPart() {
+    if (!ready || !part) return;
+    pending = part.end;
+    position = part.end;
     commitSeek();
     drawSkip();
     if (!paused) hideOsd();
+  }
+  function drawCard() {
+    var auto = settings().autoplay;
+    var now = ready && upNext && pending === null ? card.tick(credits, engine.duration(), position) : null;
+    if (now && now.go && auto) { playNext(upNext); return; }
+    if (now) nextButton.textContent = auto ? T('Odtwórz teraz ({0})', String(Math.ceil(now.left))) : T('Odtwórz teraz');
+    if (!!now === visible(cardEl)) return;
+    cardEl.classList.toggle('hidden', !now);
+    if (now) { if (!visible(osd) || Nav.current === playButton || Nav.current === skip) Nav.focus(nextButton); }
+    else if (cardEl.contains(Nav.current)) Nav.focus(playButton);
+  }
+  function cancelCard() { card.cancel(); drawCard(); }
+  function playNext(n) {
+    // Odcinek skończony na napisach jest obejrzany do końca.
+    if (ready && visible(cardEl)) position = engine.duration() || position;
+    close();
+    App.stack[App.stack.length - 1] = { name: 'player', params: { id: n.Id, fromStart: true } };
+    render();
+  }
+  function findNext() {
+    if (item.Type !== 'Episode' || !item.SeriesId || !item.SeasonId) return Promise.resolve(null);
+    return api.episodes(item.SeriesId, item.SeasonId).then(function (list) {
+      var i = list.findIndex(function (e) { return e.Id === item.Id; });
+      return i >= 0 && list[i + 1] || null;
+    }).catch(function () { return null; });
+  }
+  function showNext(n) {
+    if (closed || !n) return;
+    upNext = n;
+    var picture = api.poster(n, 400), img = cardEl.querySelector('img');
+    if (picture) img.src = picture; else img.remove();
+    cardEl.querySelector('p').textContent = T('Następny odcinek');
+    cardEl.querySelector('h3').textContent = 'S' + n.ParentIndexNumber + ':' + T('O') + n.IndexNumber + ' ' + n.Name;
   }
   function showOsd() {
     osd.classList.remove('hidden');
@@ -128,7 +170,7 @@ Screens.player = function (el, params) {
     osd.classList.add('hidden');
     el.classList.remove('controls');
     top.classList.add('hidden');
-    Nav.focus(null);
+    Nav.focus(visible(cardEl) ? nextButton : null);
   }
   // Logo filmu lub serialu w lewym górnym rogu; bez logo na serwerze zostaje tytuł.
   function showLogo(it) {
@@ -206,7 +248,7 @@ Screens.player = function (el, params) {
       pending = timeAt(e.clientX);
       commitSeek();
       showOsd();
-    } else if (type === 'click' && !e.target.closest('.osd, .osd-top, .skip, .web-back')) {
+    } else if (type === 'click' && !e.target.closest('.osd, .osd-top, .skip, .next, .web-back')) {
       // Palcem: dotknięcie pokazuje i chowa sterowanie.
       if (WEB && WEB.touched()) { if (osd.classList.contains('hidden')) showOsd(); else hideOsd(); }
       else setPaused(!paused);
@@ -283,15 +325,10 @@ Screens.player = function (el, params) {
     Nav.first();
   }
   function finished() {
-    var next = settings().autoplay && item.Type === 'Episode' && item.SeriesId && item.SeasonId ?
-      api.episodes(item.SeriesId, item.SeasonId).then(function (list) {
-        var i = list.findIndex(function (e) { return e.Id === item.Id; });
-        return i >= 0 ? list[i + 1] : null;
-      }).catch(function () { return null; }) : Promise.resolve(null);
+    var next = !settings().autoplay || card.cancelled() ? Promise.resolve(null) : upNext ? Promise.resolve(upNext) : findNext();
     next.then(function (n) {
       if (closed) return;
-      if (n) { close(); App.stack[App.stack.length - 1] = { name: 'player', params: { id: n.Id, fromStart: true } }; render(); }
-      else back();
+      if (n) playNext(n); else back();
     });
   }
   function stopServer() {
@@ -313,8 +350,11 @@ Screens.player = function (el, params) {
 
   var actions = el.querySelector('.actions');
   var playButton = add(actions, btn('', function () { setPaused(!paused); }, 'primary', true));
-  skip.textContent = T('Pomiń czołówkę');
-  on(skip, skipIntro);
+  on(skip, skipPart);
+  var nextButtons = cardEl.querySelector('.next-buttons');
+  var nextButton = add(nextButtons, btn(T('Odtwórz teraz'), function () { if (upNext) playNext(upNext); }, 'primary'));
+  var cancelButton = add(nextButtons, btn(T('Anuluj'), cancelCard));
+  nextButton.setAttribute('data-key', 'next');
   label(playButton, 'pause', T('Pauza'));
   add(actions, btn('−10 s', function () { seekBy(-10); }));
   add(actions, btn('+30 s', function () { seekBy(30); }));
@@ -345,6 +385,7 @@ Screens.player = function (el, params) {
     // Zwraca true, gdy klawisz został obsłużony.
     key: function (code) {
       if (el.querySelector('.center')) return false;
+      if ((code === KEYS.BACK || code === KEYS.ESC) && visible(cardEl)) { cancelCard(); return true; }
       if (code === KEYS.BACK || code === KEYS.ESC) return false; // jedno „Wstecz” od razu wychodzi z filmu
       var hiddenNow = osd.classList.contains('hidden');
       if (code === KEYS.PLAY_PAUSE) setPaused(!paused);
@@ -354,9 +395,11 @@ Screens.player = function (el, params) {
       else if (code === KEYS.FF) seekBy(30);
       else if (code === KEYS.RW) seekBy(-10);
       else if (!hiddenNow && Nav.current === bar && barKey(code)) return true;
+      else if (hiddenNow && visible(cardEl) && (code === KEYS.LEFT || code === KEYS.RIGHT)) Nav.focus(code === KEYS.LEFT ? nextButton : cancelButton);
+      else if (hiddenNow && visible(cardEl) && code === KEYS.OK) (Nav.current === cancelButton ? cancelButton : nextButton).click();
       else if (hiddenNow && (code === KEYS.LEFT || code === KEYS.RIGHT)) { showOsd(); Nav.focus(bar); scrub(code === KEYS.LEFT ? -1 : 1); }
       else if (hiddenNow && code === KEYS.UP) { showOsd(); Nav.focus(bar); }
-      else if (hiddenNow && code === KEYS.OK && !skip.classList.contains('hidden')) skipIntro();
+      else if (hiddenNow && code === KEYS.OK && visible(skip)) skipPart();
       else if (hiddenNow && code === KEYS.OK) { setPaused(!paused); Nav.focus(playButton); }
       else if (hiddenNow) { showOsd(); Nav.focus(playButton); }
       else { showOsd(); return false; }
@@ -410,6 +453,8 @@ Screens.player = function (el, params) {
         time: function (t) {
           if (mine !== run) return;
           position = t;
+          drawCard();
+          if (closed) return;
           drawSkip();
           var cue = cues.filter(function (c) { return t >= c.start && t <= c.end; });
           var text = cue.map(function (c) { return c.text; }).join('\n');
@@ -447,7 +492,10 @@ Screens.player = function (el, params) {
     audioStreams = streams.filter(function (s) { return s.Type === 'Audio'; });
     subStreams = textSubtitles(streams);
     showLogo(it);
-    if (it.Type === 'Episode') api.intro(it.Id).then(function (x) { intro = x; });
+    if (it.Type === 'Episode') {
+      api.segments(it.Id).then(function (x) { intro = x.intro; credits = x.credits; });
+      findNext().then(showNext);
+    }
     position = params.fromStart || !it.UserData ? 0 : (it.UserData.PlaybackPositionTicks || 0) / Lib.TICKS;
     document.body.classList.add('playing');
     var s = settings();
