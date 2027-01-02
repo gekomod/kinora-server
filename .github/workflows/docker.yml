@@ -41,7 +41,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Uruchomiony ręcznie z innej gałęzi publikuje tylko obraz „proba”, nigdy „latest”.
       - name: Build and publish
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
@@ -51,8 +50,8 @@ jobs:
           push: true
           pull: true
           tags: |
-            ${{ env.IMAGE }}:${{ github.ref == 'refs/heads/main' && 'latest' || 'proba' }}
-            ${{ github.ref == 'refs/heads/main' && format('{0}:{1}', env.IMAGE, steps.v.outputs.version) || '' }}
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.v.outputs.version }}
