@@ -255,10 +255,17 @@ static class Sound
                 if (i - i0 >= Window) sum -= Miss(a[i - Window], b[i - Window - shift]);
                 if (i - i0 < Window - 1) continue;
                 if (sum <= Limit * 32 * Window) { if (first < 0 || i - last > Window / 2) first = i == i0 + Window - 1 ? i0 + Window / 2 : i; last = i; }
-                if (first >= 0 && last == i && last - first + 1 > most) { most = last - first + 1; best = (first - Window / 2, first - Window / 2 - shift, most); }
+                // The sound that repeats up to the very end has no later window to show it.
+                var length = last - first + 1 + (i == end - 1 ? Window / 2 : 0);
+                if (first >= 0 && last == i && length > most) { most = length; best = (first - Window / 2, first - Window / 2 - shift, most); }
             }
         }
-        return best is { } x && x.Length * Step <= longest && x.Length < 0.6 * Math.Min(a.Length, b.Length) ? best : null;
+        if (best is not { } x || x.Length * Step > longest || x.Length >= 0.6 * Math.Min(a.Length, b.Length)) return null;
+        // Silence next to the music does not belong to it.
+        var (from, to) = (0, x.Length);
+        while (from < to && (a[x.A + from] == 0 || b[x.B + from] == 0)) from++;
+        while (to > from && (a[x.A + to - 1] == 0 || b[x.B + to - 1] == 0)) to--;
+        return (to - from) * Step < Shortest ? null : (x.A + from, x.B + from, to - from);
         static int Miss(uint x, uint y) => x == 0 || y == 0 ? 16 : BitOperations.PopCount(x ^ y);
     }
 
