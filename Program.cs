@@ -31,7 +31,7 @@ builder.Services.AddHostedService(_ => new MonitorHistoryWorker(cs));
 builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Transcoder>(s,dataDir)); builder.Services.AddHostedService(s=>s.GetRequiredService<Transcoder>());
 builder.Services.AddSingleton<TrustedProxies>(); builder.Services.AddSingleton<QuickConnect>(); PlaybackFiles.Downloaded=Path.Combine(dataDir,"subtitles");
 builder.Services.AddHttpClient("opensubtitles",c=>{c.Timeout=TimeSpan.FromSeconds(25);c.MaxResponseContentBufferSize=8_000_000;c.DefaultRequestHeaders.UserAgent.ParseAdd("KINORA v"+AppInfo.Version);});
-builder.Services.AddSingleton<OpenSubtitles>(); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Trash>(s,cs)); builder.Services.AddHostedService(s=>s.GetRequiredService<Trash>());
+builder.Services.AddSingleton<OpenSubtitles>(); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Trash>(s,cs)); builder.Services.AddHostedService(s=>s.GetRequiredService<Trash>()); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<Converter>(s,cs)); builder.Services.AddHostedService(s=>s.GetRequiredService<Converter>());
  builder.Services.AddSingleton(new JellyfinCatalog(cs)); builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<TitleRequests>(s,cs)); builder.Services.AddSingleton(new IntroStore(cs)); builder.Services.AddHostedService<JellyfinDetailsWorker>();
 builder.Services.AddHttpClient("plugins",c=>{c.Timeout=TimeSpan.FromSeconds(30);c.DefaultRequestHeaders.UserAgent.ParseAdd("KINORA/"+AppInfo.Version);});
 builder.Services.AddSingleton(s=>ActivatorUtilities.CreateInstance<PluginHost>(s,dataDir)); builder.Services.AddHostedService(s=>s.GetRequiredService<PluginHost>());
@@ -42,7 +42,7 @@ builder.WebHost.UseUrls(listen);
 var restartRequested=false;
 var app=builder.Build(); var db=app.Services.GetRequiredService<Database>(); await db.InitializeAsync(); await app.Services.GetRequiredService<IdentityActivityStore>().InitializeAsync();
 var eventLog=app.Services.GetRequiredService<EventLogStore>(); await eventLog.InitializeAsync();
-await app.Services.GetRequiredService<UpdateHistoryStore>().InitializeAsync();await app.Services.GetRequiredService<JellyfinCatalog>().InitializeAsync();
+await app.Services.GetRequiredService<UpdateHistoryStore>().InitializeAsync();await app.Services.GetRequiredService<JellyfinCatalog>().InitializeAsync();await app.Services.GetRequiredService<Converter>().InitializeAsync();
 await eventLog.WriteAsync("information","server","Serwer KINORA uruchomiony",$"Wersja {AppInfo.Version} · {Environment.OSVersion}");
 var identity=app.Services.GetRequiredService<IdentityActivityStore>();
 // Optional one-time administrator recovery for existing installations. Remove these environment variables after restart.
@@ -337,7 +337,7 @@ app.MapPost("/api/v1/admin/server/{action}",async(string action,IHostApplication
  return Results.Accepted(null as string,new{status=action});
 });
 app.MapJellyfinApi(dataDir,db,identity,eventLog);
-app.MapMediaAdmin(cs,db,eventLog);app.MapSubtitleAdmin(db,eventLog);app.MapTrashAdmin(db);app.MapPluginAdmin();app.Services.GetRequiredService<TitleRequests>().MapAdmin(app);
+app.MapMediaAdmin(cs,db,eventLog);app.MapSubtitleAdmin(db,eventLog);app.MapTrashAdmin(db);app.MapConverterAdmin();app.MapPluginAdmin();app.Services.GetRequiredService<TitleRequests>().MapAdmin(app);
 app.MapGet("/",(HttpContext ctx)=>{ctx.Response.Headers.CacheControl="no-cache";return Asset("index.html");}); app.MapGet("/assets/{file}",(string file,HttpContext ctx)=>{
  if(file.EndsWith(".woff2"))ctx.Response.Headers.AccessControlAllowOrigin="*"; // pages of plugins live in a frame of their own origin
  return file.Contains("..")||file.Contains('/')||file.Contains('\\')?Results.NotFound():Asset("assets/"+file);});

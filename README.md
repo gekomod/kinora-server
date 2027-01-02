@@ -67,6 +67,14 @@ Otwórz `http://IP_SERWERA:8787/app` na iPhonie, iPadzie, telefonie z Androidem 
 - Strona jest pomyślana do sieci domowej. Poza domem użyj VPN, np. WireGuard lub Tailscale. Nie wystawiaj portu 8787 wprost do internetu.
 - Kod strony jest w `wwwroot/app`. To osobna kopia kodu z aplikacji telewizyjnej: zmiany tutaj nie dotykają telewizorów. Sprawdza ją `node tests/web/run.js film.mp4`.
 
+## KINORA Server 0.6.85 — przerabianie 4K na 1080p
+
+- Nowa strona „Przerabianie 4K”: wybrany film lub odcinek serwer przerabia raz na 1080p (MKV, H.264). Potem nie musi go transkodować w trakcie oglądania, chyba że urządzenie nie zna jego dźwięku.
+- Jeden film naraz, z niskim priorytetem. Praca staje, gdy serwer transkoduje komuś film. Widać postęp i można ją anulować.
+- Ścieżki dźwięku i napisy zostają bez zmian. HDR zamienia się na zwykłe kolory. Dolby Vision bez zwykłej warstwy obrazu (profil 5) nie jest przerabiane.
+- Opcja „Po udanym przerobieniu przenieś 4K do kosza”, domyślnie wyłączona. Przedtem serwer odczytuje cały nowy obraz. Gdy coś się nie zgadza, 4K zostaje. Postęp oglądania przechodzi na nowy plik.
+- Serwer musi mieć prawo zapisu w folderze z filmem (w Dockerze bez `:ro`).
+
 ## KINORA Server 0.6.84 — pakiet .deb
 
 - Do każdego wydania dochodzi pakiet dla Debiana i Ubuntu: `Kinora-server-WERSJA.deb` (amd64) i `Kinora-server-WERSJA-arm64.deb`. Instaluje serwer, usługę systemd i potrzebne programy.

@@ -4,6 +4,7 @@ set -euo pipefail
 image="$1"; version="$2"; name=kinora-smoke; url=http://127.0.0.1:18787
 trap 'docker logs $name 2>&1 | tail -30; docker rm -fv $name >/dev/null; docker volume rm kinora-smoke >/dev/null 2>&1 || true' EXIT
 media="$(mktemp -d)"; chmod 755 "$media"; mkdir "$media/Film Testowy (2020)"; mkdir -m 755 "$media.seriale"
+mkdir -m 777 "$media.4k"; chmod 777 "$media.4k"
 docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v "$media:/media/filmy:ro" "$image" >/dev/null
 docker run --rm --entrypoint ffmpeg "$image" -nostdin -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 30 \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags frag_keyframe+empty_moov -f mp4 - > "$media/Film Testowy (2020)/Film Testowy (2020).mp4"
@@ -25,7 +26,7 @@ docker exec $name test -s /var/lib/kinora/kinora.db
 # Konto, biblioteka i skanowanie prawdziwego pliku z folderu tylko do odczytu.
 docker rm -f $name >/dev/null
 docker volume create kinora-smoke >/dev/null
-docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v kinora-smoke:/var/lib/kinora -v "$media:/media/filmy:ro" -v "$media.seriale:/media/seriale:ro" --tmpfs /kopie:uid=1000,gid=1000 --add-host tmdb.test:host-gateway -e KINORA_TMDB_URL=http://tmdb.test:18799 -e KINORA_BOOTSTRAP_KEY=smoke-test-key "$image" >/dev/null
+docker run -d --init --name $name -p 127.0.0.1:18787:8787 -v kinora-smoke:/var/lib/kinora -v "$media:/media/filmy:ro" -v "$media.seriale:/media/seriale:ro" -v "$media.4k:/media/4k" --tmpfs /kopie:uid=1000,gid=1000 --add-host tmdb.test:host-gateway -e KINORA_TMDB_URL=http://tmdb.test:18799 -e KINORA_BOOTSTRAP_KEY=smoke-test-key "$image" >/dev/null
 wait_up
 json(){ python3 -c "import json,sys;print(json.load(sys.stdin)$1)"; }
 post(){ curl -sS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer ${token:-}" -d "$2" "$url$1"; }
@@ -125,6 +126,8 @@ post "/api/v1/libraries/$id/scan" '{}'; echo
 python3 "$(dirname "$0")/docker-test-media.py" $url $name mpeg4
 # Czołówki: plugin znajduje powtarzającą się muzykę w odcinkach z różnym dźwiękiem.
 python3 "$(dirname "$0")/docker-test-intros.py" $url tester smoke-test-password "$media.seriale" /media/seriale docker exec -i $name ffmpeg
+# Przerabianie 4K na 1080p w folderze z prawem zapisu.
+python3 "$(dirname "$0")/docker-test-convert.py" $url tester smoke-test-password "$media.4k" /media/4k docker exec -i $name ffmpeg
 # Drugi folder: dysk bazy, wnętrze kontenera i folder „:ro” mają być odrzucone. Ten test jest ostatni, bo blokuje logowanie.
 docker exec $name mkdir -p /var/lib/kinora/kopie /tmp/kopie
 python3 "$(dirname "$0")/docker-test-guard.py" $url tester smoke-test-password /kopie /var/lib/kinora/kopie /tmp/kopie /media/filmy
