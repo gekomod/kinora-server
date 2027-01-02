@@ -50,7 +50,7 @@ static class MediaAdmin
             var left = new List<string>();
             if (disk == true)
             {
-                var root = (await db.GetPathsAsync(entry.Row.LibraryId)).Select(p => Path.GetFullPath(p).TrimEnd('/', '\\')).FirstOrDefault(p => path.StartsWith(p + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+                var root = RootOf(await db.GetPathsAsync(entry.Row.LibraryId), path);
                 if (root == null) return Results.BadRequest(new { error = "Plik leży poza folderami biblioteki. Niczego nie usunięto." });
                 // A disconnected disk looks like a missing file; the entry has to survive that.
                 if (!File.Exists(path)) return Results.Conflict(new { error = "Nie widać tego pliku na dysku. Sprawdź, czy dysk jest podłączony. Niczego nie usunięto." });
@@ -158,11 +158,11 @@ static class MediaAdmin
     static string? List(string? s) => Text(string.Join(", ", (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
     static string? Number(string? s) => ImdbId.Find(s) ?? ImdbId.Find("tt" + s?.Trim());
 
-    static IEnumerable<Entry> Entries(Snapshot all) => all.Movies.Concat(all.Series.SelectMany(s => s.Episodes));
-    static string Name(Entry e) => e.Type == "Episode" ? $"{e.Series!.Name} S{e.SeasonNumber:00}E{e.Number:00}" : e.Name + (e.Row.Year is { } y ? $" ({y})" : "");
+    internal static IEnumerable<Entry> Entries(Snapshot all) => all.Movies.Concat(all.Series.SelectMany(s => s.Episodes));
+    internal static string Name(Entry e) => e.Type == "Episode" ? $"{e.Series!.Name} S{e.SeasonNumber:00}E{e.Number:00}" : e.Name + (e.Row.Year is { } y ? $" ({y})" : "");
 
     /// <summary>The same film, or the same episode, in more than one file. Parts of one film (CD1, CD2) are not copies.</summary>
-    static List<List<Entry>> Groups(Snapshot all)
+    internal static List<List<Entry>> Groups(Snapshot all)
     {
         static string Part(Entry e) => Regex.Match(Path.GetFileNameWithoutExtension(e.Row.Path), @"(?i)(?<![a-z])(?:cd|dis[ck]|dvd|part|pt|cz|czesc|część)[ ._-]?(\d{1,2})(?!\d)").Groups[1].Value;
         // Films unknown to TMDB have no year in the library, only in the name of the folder or the file.
@@ -178,7 +178,7 @@ static class MediaAdmin
             .Select(g => g.Select(x => x.Entry).OrderByDescending(e => e.Row.Size).ToList()).OrderBy(g => Name(g[0]), StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    static object FileInfoOf(Entry e)
+    internal static object FileInfoOf(Entry e)
     {
         var video = e.Probe?.Streams.FirstOrDefault(s => s.Type == "Video");
         var sound = e.Probe?.Streams.Where(s => s.Type == "Audio").Select(s => s.Language).Where(l => !string.IsNullOrEmpty(l)).Distinct() ?? [];
@@ -186,7 +186,7 @@ static class MediaAdmin
     }
 
     /// <summary>Subtitles, descriptions and pictures that belong to this file only: "Film.pl.srt" goes with "Film.mkv", "Film.2160p.srt" stays with "Film.2160p.mkv".</summary>
-    static List<string> Companions(string path)
+    internal static List<string> Companions(string path)
     {
         try
         {
@@ -204,7 +204,10 @@ static class MediaAdmin
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    static bool CanWrite(string folder)
+    /// <summary>The folder of the library that holds this file.</summary>
+    internal static string? RootOf(List<string> folders, string path) => folders.Select(p => Path.GetFullPath(p).TrimEnd('/', '\\')).FirstOrDefault(p => path.StartsWith(p + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+
+    internal static bool CanWrite(string folder)
     {
         try { var test = Path.Combine(folder, ".kinora-" + Guid.NewGuid().ToString("N")); File.WriteAllBytes(test, []); File.Delete(test); return true; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }

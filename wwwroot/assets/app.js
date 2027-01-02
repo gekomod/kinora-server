@@ -88,13 +88,14 @@ const ICON = {
   dash: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   users: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', devices: 'M3 5h18v12H3zM8 21h8', monitor: 'M3 13h4l3-8 4 14 3-6h4',
   libs: 'M4 5h16v14H4zM10 9l5 3-5 3z', requests: 'M4 5h16v11H9l-5 4zM12 8v5M9.500 10.500h5', media: 'M3 5h18v14H3zM8 5v14M16 5v14M3 12h18', fix: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', trick: 'M3 8h18v8H3zM9 8v8M15 8v8', codecs: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  convert: 'M3 4h18v11H3zM12 9v11M8 16l4 4 4-4',
   plugins: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   tasks: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', keys: 'M8 15a4 4 0 1 1 3-7l10 0v4h-3v3h-3v-3h-4a4 4 0 0 1-3 3z', updates: 'M12 20V9M7 13l5-5 5 5M5 4h14',
   log: 'M5 6h14M5 12h14M5 18h9', settings: 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h4c2 0 2-3 2-3 0-5-4-9-9-9zM7 11h1M10 7h1M15 7h1',
   scan: 'M20 12a8 8 0 1 1-3-6M20 3v5h-5', backup: 'M12 4v11M7 11l5 5 5-5M5 20h14', power: 'M12 3v8M7 6a8 8 0 1 0 10 0', folder: 'M3 6h7l2 3h9v10H3z'
 };
-const TITLE = { plugin: 'Plugin', dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', requests: 'Prośby o filmy', fix: 'Do poprawy', trick: 'Miniatury', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
-const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'requests', 'fix', 'trick', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
+const TITLE = { plugin: 'Plugin', dash: 'Pulpit', general: 'Ogólne', users: 'Użytkownicy', devices: 'Urządzenia', monitor: 'Monitoring', libs: 'Biblioteki', media: 'Multimedia', requests: 'Prośby o filmy', fix: 'Do poprawy', trick: 'Miniatury', convert: 'Przerabianie 4K', codecs: 'Kodeki / Transkodowanie', tasks: 'Zadania', plugins: 'Pluginy', keys: 'Klucze API', updates: 'Aktualizacje', log: 'Dziennik', settings: 'Wygląd i kopia' };
+const GROUPS = [['SERWER', ['dash', 'general', 'users', 'devices', 'monitor']], ['MEDIA', ['libs', 'media', 'requests', 'fix', 'trick', 'convert', 'codecs']], ['SYSTEM', ['tasks', 'plugins', 'keys', 'updates', 'log', 'settings']]];
 $('#rail').innerHTML = GROUPS.map(([g, ids]) => `<div><h2>${g}</h2>${ids.map(id => `<a href="#${id}"${id === 'updates' ? ' class="host-only owner-only"' : ''}>${icon(ICON[id])}<span>${TITLE[id]}</span></a>`).join('')}</div>`).join('');
 const LOAD = {}; let pageId = '', pageTimer;
 function openView() {
@@ -112,7 +113,7 @@ addEventListener('hashchange', openView);
 $('#railToggle').onclick = e => e.currentTarget.setAttribute('aria-expanded', String($('#rail').classList.toggle('open')));
 document.addEventListener('click', e => { const a = $('.account'); if (a.open && !a.contains(e.target)) a.open = false; if (e.target.matches('[data-close]')) e.target.closest('dialog').close(); else if (e.target.matches('dialog')) e.target.close(); });
 /* Live pages refresh themselves while visible. */
-setInterval(() => { if (me && !document.hidden && ['dash', 'monitor', 'tasks', 'libs', 'trick', 'codecs'].includes(view)) load(true); }, 5000);
+setInterval(() => { if (me && !document.hidden && ['dash', 'monitor', 'tasks', 'libs', 'trick', 'convert', 'codecs'].includes(view)) load(true); }, 5000);
 
 /* ---------- access ---------- */
 function showLogin(info) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#app').hidden = true; $('#setup').hidden = true; $('#mine').hidden = true; $('#gate').hidden = false; if (info) $('#gateInfo').textContent = info; $('#gateUser').focus(); }
@@ -533,6 +534,23 @@ async function loadRequests() {
 LOAD.requests = loadRequests;
 actions('#reqList', { set: async (d, b) => { await run(b, () => api('/admin/requests/' + d.id, { method: 'PUT', body: { status: d.to } }), { accepted: 'Domownik zobaczy, że film będzie dodany. Prośba zamknie się sama, gdy film pojawi się w bibliotece.', rejected: 'Prośba odrzucona.', new: 'Prośba znowu czeka.' }[d.to]); load(true); } });
 $('#reqOn').onchange = async e => { const on = e.currentTarget.checked; await run(e.currentTarget, () => api('/admin/requests/settings', { method: 'PUT', body: { enabled: on } }), on ? 'Prośby włączone.' : 'Prośby wyłączone.'); load(true); };
+
+/* ---------- 4K to 1080p ---------- */
+let convertPage = 1, convertTrash = { on: false, days: 1 };
+const CV = { queued: 'W kolejce', running: 'Przerabianie', checking: 'Sprawdzanie nowego pliku', ready: 'Gotowe, czeka na zamianę', done: 'Gotowe', failed: 'Nie udało się' };
+LOAD.convert = async () => {
+  const d = await api('/admin/conversions?page=' + convertPage); convertPage = d.page; convertTrash = { on: d.trash, days: d.trashDays };
+  $('#cvTrash').checked = d.trash; $('#cvTrashInfo').textContent = `Film będzie tam ${plural(d.trashDays, 'dzień', 'dni', 'dni')} i można go przywrócić. Potem wersji 4K nie da się odzyskać.`;
+  $('#cvJobs').hidden = !d.jobs.length;
+  setHtml($('#cvJobs'), d.jobs.map(j => { const live = j.status === 'running' || j.status === 'checking', over = j.status === 'done' || j.status === 'failed'; return `<div class="entry"><span class="txt"><b>${esc(j.title)}</b><small class="${j.status === 'failed' ? 'err' : ''}">${CV[j.status]}${live ? ` · ${num(j.percent)}%` : ''}${j.paused ? ' · wstrzymane, bo ktoś ogląda transkodowany film' : ''}${j.trash && !over ? ' · potem 4K do kosza' : ''}${j.note ? ' · ' + esc(j.note) : ''}</small>${live ? `<span class="bar" style="display:block;margin-top:8px"><i style="width:${j.percent}%"></i></span>` : ''}</span><button class="pill" data-act="${over ? 'clear' : 'cancel'}" data-id="${j.id}" data-name="${esc(j.title)}">${over ? 'Usuń z listy' : 'Anuluj'}</button></div>`; }).join(''));
+  $('#cvHead').textContent = d.total ? `Filmy 4K: ${num(d.total)}, ${bytes(d.totalBytes)}` : 'Filmy 4K';
+  setHtml($('#cvList'), (d.ffmpeg ? '' : '<p class="card warn">Na serwerze nie ma FFmpeg. Zainstaluj pakiet ffmpeg.</p>') + d.items.map(m => `<div class="card item">${m.poster ? `<img class="thumb" loading="lazy" src="${esc(m.poster)}" alt="">` : '<span class="thumb"></span>'}<div class="txt"><h3>${esc(m.title)}</h3><p>${esc(fileFacts(m.file))}${m.smaller ? ' · <span class="accent">jest też mniejsza wersja</span>' : ''}</p><p class="muted small path">${esc(m.file.path)}</p></div><button class="pill main" data-act="start" data-id="${m.file.id}" data-name="${esc(m.title)}" ${m.busy || !d.ffmpeg ? 'disabled' : ''}>${m.busy ? 'Na liście' : 'Przerób na 1080p'}</button></div>`).join('') || empty('Nie ma filmów 4K. Nowe pliki pojawią się tu, gdy serwer je sprawdzi.'));
+  pager('#cvPager', d.page, d.totalPages, p => { convertPage = p; load(); });
+};
+$('#cvTrash').onchange = async e => { const on = e.currentTarget.checked; await run(e.currentTarget, () => api('/admin/conversions/settings', { method: 'PUT', body: { trash: on } }), on ? 'Kolejne filmy 4K trafią po przerobieniu do kosza.' : 'Wersje 4K zostaną na dysku.'); load(true); };
+actions('#cvList', { start: async (d, b) => { if (convertTrash.on && !await ask(`Przerobić „${d.name}” na 1080p? Wersja 4K trafi potem do kosza na ${plural(convertTrash.days, 'dzień', 'dni', 'dni')}.`, 'Przerób')) return; await run(b, () => post('/admin/conversions', { mediaId: +d.id }), 'Dodano do kolejki.'); load(true); } });
+const convertRemove = async (d, b) => { await run(b, () => del('/admin/conversions/' + d.id)); load(true); };
+actions('#cvJobs', { clear: convertRemove, cancel: async (d, b) => { if (await ask(`Przerwać przerabianie „${d.name}”? Oryginał zostanie bez zmian.`, 'Przerwij')) await convertRemove(d, b); } });
 
 /* ---------- codecs ---------- */
 let codecPage = 1; const LEVEL = { broken: ['Uszkodzony plik', 'err'], video: ['Nie zagra', 'err'], silent: ['Bez dźwięku', 'warn'], partial: ['Częściowo', 'accent'], server: ['Przerobi serwer', 'accent'] }; let codecSaved = '';

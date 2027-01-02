@@ -80,6 +80,9 @@ sealed class Transcoder(string dataDir, Database db, EventLogStore events, ILogg
         if (!s.Enabled) foreach (var job in _jobs.Values) await CloseAsync(job);
     }
 
+    /// <summary>Somebody is watching a film whose picture is being prepared now.</summary>
+    public bool Busy => _jobs.Values.Any(j => j.Running && !j.CopyVideo);
+
     public object[] Active() => _jobs.Values.Where(j => j.Running).OrderBy(j => j.Id).Select(j => (object)new
     {
         title = j.Item.Row.SeriesTitle ?? j.Item.Name, seasonNumber = j.Item.SeasonNumber, episodeNumber = j.Item.Number, device = j.Device, description = j.Description,
@@ -190,10 +193,16 @@ sealed class Transcoder(string dataDir, Database db, EventLogStore events, ILogg
         // The real output is never larger than the source, so the bitrate follows the smaller of the two.
         var lines = Math.Min(height, Math.Max(v.Height ?? height, (v.Width ?? width) * 9 / 16));
         var rate = Math.Min(r.MaxBitrate / 1000, lines switch { <= 480 => 3000, <= 720 => 6000, <= 1080 => 12000, _ => 30000 });
+        return ["-vf", Filters(v, width, height), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-rc-lookahead", "10", "-maxrate", rate + "k", "-bufsize", rate * 2 + "k", "-profile:v", "high"];
+    }
+
+    /// <summary>A picture no larger than this, with ordinary colours, that every device shows.</summary>
+    internal static string Filters(ProbeStream v, int width, int height)
+    {
         var filters = $"yadif=deint=interlaced,scale='min({width},iw)':'min({height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
         if (v.Range is "HDR10" or "DOVI" or "HLG")
             filters += $",zscale=tin={(v.Range == "HLG" ? "arib-std-b67" : "smpte2084")}:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
-        return ["-vf", filters + ",format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-rc-lookahead", "10", "-maxrate", rate + "k", "-bufsize", rate * 2 + "k", "-profile:v", "high"];
+        return filters + ",format=yuv420p";
     }
 
     static List<string> Audio(ProbeStream? a, TranscodeRequest r)
@@ -248,10 +257,9 @@ sealed class Transcoder(string dataDir, Database db, EventLogStore events, ILogg
     [DllImport("libc", EntryPoint = "kill")] static extern int SendSignal(int pid, int signal);
     static void Signal(Job job, bool pause)
     {
-        if (!OperatingSystem.IsLinux() || !job.Running) return;
-        SendSignal(job.Process!.Id, pause ? 19 : 18); // SIGSTOP, SIGCONT
-        job.Paused = pause;
+        if (job.Running && Pause(job.Process!, pause)) job.Paused = pause;
     }
+    internal static bool Pause(Process process, bool pause) => OperatingSystem.IsLinux() && !process.HasExited && SendSignal(process.Id, pause ? 19 : 18) == 0; // SIGSTOP, SIGCONT
 
     static void Kill(Job job)
     {
